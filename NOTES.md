@@ -13,17 +13,11 @@ https://github.com/zikthegreen/NSMF2012SlightlyFixedPlus.
   `o_dymek_za_mario_armaty`, `o_duel_ball`, `o_duel_ball_life`) create a particle system and particle types that are never destroyed.
   Still in the fixed version (v1.1.1). Small, not measured.
 
-## PS5
-- OpenGMK (Rust, GPL-2.0) runs the original to the language screen on Linux with `patches/opengmk-silent-sxms.patch`.
-  It needs OpenGL 3.3, which the PS5 OpenGL SDK in ~/ps5sdk-ports offers. Gameplay has not been tested.
-- To write: a PS5 window, controller and OpenGL layer in place of `ramen`/GLX; about 25 SXMS sound functions (MP3, OGG, WAV);
-  the fixes above for the original game, because the fixed version needs the GameMaker 8.2 extension; saves in a writable folder.
-- Known problem from OpenGMK issue 161: some graphics are misaligned.
-
-## Scripts
-- `run-game.sh`: starts the fixed game with Wine, without internet or access to other files.
-- `hidden.sh`: runs a program on a hidden screen and takes screenshots.
-- `dump-tool`: extracts the scripts, objects and rooms of a GameMaker 8 game.
+## The port
+- The engine runs the fixed edition unchanged; `gm8emulator/src/nsmf.rs` adds what is specific to this game. The original needs about 376 of its
+  own files rewritten at every start, so the port uses the fixed edition.
+- SDL2 provides the window, controller and sound on Linux and the PS5. Saves go to `/download0`.
+- The console refuses `std::fs::copy` and listing `/download0`, so the save layer (`storage.rs`) uses neither.
 
 ## First console run (31 Dec 2026, PS5 9.00)
 The Rust self-test (`rust-ps5/selftest`, title PPSA99710) ran for 20 seconds and closed cleanly. Working: SDL2 window and OpenGL 4.6 at
