@@ -34,12 +34,13 @@ static void say(const char *format, ...) {
 int main(void) {
     rs_stdio_fd = open(SAVE_DIR "/title.log", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);
     say("main: started, mxcsr %#x", _mm_getcsr());
-    // The OpenGL driver reports through C's streams.
+    // The OpenGL driver reports through C's streams, on stdout several times per frame. A write
+    // takes about 3 ms, so stdout only reaches the file in large pieces.
     FILE *const streams[] = {stdout, stderr};
     for (int i = 0; i < 2; i++) {
         FILE *stream = freopen(SAVE_DIR "/title.log", "a", streams[i]);
         if (stream != NULL)
-            setvbuf(stream, NULL, _IONBF, 0);
+            setvbuf(stream, NULL, i == 0 ? _IOFBF : _IONBF, i == 0 ? 64 * 1024 : 0);
     }
     _mm_setcsr(0x1f80); // the console starts with denormal numbers flushed to zero
     mkdir(SAVE_DIR "/tmp", 0755);
