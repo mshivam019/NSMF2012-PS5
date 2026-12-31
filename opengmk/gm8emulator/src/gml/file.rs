@@ -1,0 +1,656 @@
+use crate::storage::{self, StoredFile};
+use image::{codecs::gif::GifDecoder, AnimationDecoder, ImageError, ImageFormat, Pixel, RgbaImage};
+use std::{
+    fs::{File, OpenOptions},
+    io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
+    path::Path,
+};
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// An open file, which is a real one unless there's a save folder (see storage.rs)
+#[derive(Debug)]
+pub enum OpenFile {
+    Real(File),
+    Stored(StoredFile),
+}
+
+impl OpenFile {
+    fn set_len(&mut self, len: u64) -> io::Result<()> {
+        match self {
+            Self::Real(f) => f.set_len(len),
+            Self::Stored(f) => Ok(f.set_len(len as usize)),
+        }
+    }
+
+    fn buffered(self) -> BufWriter<Self> {
+        match self {
+            Self::Real(_) => BufWriter::new(self),
+            // It's in memory already, and has to know of every change
+            Self::Stored(_) => BufWriter::with_capacity(0, self),
+        }
+    }
+}
+
+impl Read for OpenFile {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::Real(f) => f.read(buf),
+            Self::Stored(f) => f.read(buf),
+        }
+    }
+}
+
+impl Write for OpenFile {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Real(f) => f.write(buf),
+            Self::Stored(f) => f.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Real(f) => f.flush(),
+            Self::Stored(f) => f.flush(),
+        }
+    }
+}
+
+impl Seek for OpenFile {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        match self {
+            Self::Real(f) => f.seek(pos),
+            Self::Stored(f) => f.seek(pos),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum TextHandle {
+    Read(BufReader<OpenFile>),
+    Write(BufWriter<OpenFile>),
+}
+#[derive(Debug)]
+pub enum BinaryHandle {
+    Read(BufReader<OpenFile>),
+    Write(BufWriter<OpenFile>),
+    ReadWrite(OpenFile),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum AccessMode {
+    Read,
+    Write,
+    Special, // 'append' for text files, 'read-write' for binary
+}
+
+#[derive(Debug)]
+pub enum Error {
+    LegacyFileUnopened,
+    InvalidFile(i32),
+    CantRead,
+    CantWrite,
+    IOError(io::Error),
+    ImageError(ImageError),
+}
+
+impl From<io::Error> for Error {
+    fn from(e: io::Error) -> Self {
+        Self::IOError(e)
+    }
+}
+
+impl From<ImageError> for Error {
+    fn from(e: ImageError) -> Self {
+        Self::ImageError(e)
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::LegacyFileUnopened => write!(f, "file is not opened"),
+            Self::InvalidFile(handle) => write!(f, "invalid file handle {}", handle),
+            Self::CantRead => write!(f, "file is not open for reading"),
+            Self::CantWrite => write!(f, "file is not open for writing"),
+            Self::IOError(err) => write!(f, "io error: {}", err),
+            Self::ImageError(err) => write!(f, "image error: {}", err),
+        }
+    }
+}
+
+// Helper functions
+
+fn read_until<P>(file: impl Read, mut end_pred: P) -> io::Result<Vec<u8>>
+where
+    P: FnMut(u8) -> bool,
+{
+    let mut out = Vec::new();
+    for byte_maybe in file.bytes() {
+        let byte = byte_maybe?;
+        out.push(byte);
+        if end_pred(byte) {
+            break
+        }
+    }
+    Ok(out)
+}
+
+// Returns Ok(false) on EOF
+fn skip_until<P>(file: impl Read, end_pred: P) -> io::Result<bool>
+where
+    P: Fn(u8) -> bool,
+{
+    for byte in file.bytes() {
+        if end_pred(byte?) {
+            return Ok(true)
+        }
+    }
+    Ok(false)
+}
+
+/// Converts a GML string into a valid filepath by replacing backslashes with file separators
+/// IWannaOpen: folders of a Windows user are looked up (see game/user_folders.rs)
+pub fn to_path(path: &str) -> std::borrow::Cow<str> {
+    if let Some(real) = crate::game::user_folders::real(path) {
+        let real = real.to_string_lossy().into_owned();
+        return match storage::get() {
+            Some(storage) => storage.path(&real).to_string_lossy().into_owned().into(),
+            None => real.into(),
+        }
+    }
+    if let Some(storage) = storage::get() {
+        return storage.path(path).to_string_lossy().into_owned().into()
+    }
+    path.replace("\\", std::path::MAIN_SEPARATOR_STR).into()
+}
+
+/// The names of the files that fit a mask such as `data\*.ogg`, in the order Windows lists them in: alphabetical, with
+/// `.` and `..` first. Normal files are always among them. The attributes add others: 2 for hidden files, 4 for
+/// system files and 16 for folders.
+pub fn find(mask: &str, attributes: i32) -> Vec<String> {
+    // The folder's path is only looked up below, because a mask is no name
+    let mask = mask.replace("\\", std::path::MAIN_SEPARATOR_STR);
+    let (folder, mask) = mask.split_at(mask.rfind(['/', std::path::MAIN_SEPARATOR]).map_or(0, |last| last + 1));
+    // `**` is the same as `*`, and `*.*` also finds names without a dot
+    let mut mask: Vec<char> = mask.chars().flat_map(char::to_uppercase).collect();
+    mask.dedup_by(|a, b| *a == '*' && *b == '*');
+    let upper = |name: &str| name.chars().flat_map(char::to_uppercase).collect::<Vec<_>>();
+
+    let mut names = Vec::new();
+    if let Some(storage) = storage::get() {
+        let folder = crate::game::user_folders::real(folder).unwrap_or_else(|| folder.into());
+        for (name, is_dir) in storage.list(&folder.to_string_lossy()) {
+            if (!is_dir || attributes & 16 != 0) && fits(&mask, &upper(&name)) {
+                names.push(name);
+            }
+        }
+    }
+    let folder = if folder.is_empty() { ".".into() } else { to_path(folder) };
+    let real_folder = storage::get().is_none().then(|| std::fs::read_dir(folder.as_ref()));
+    for entry in real_folder.into_iter().flatten().flatten().flatten() {
+        let (Ok(name), Ok(metadata)) = (entry.file_name().into_string(), std::fs::metadata(entry.path())) else {
+            continue
+        };
+        #[cfg(windows)]
+        let hidden = std::os::windows::fs::MetadataExt::file_attributes(&metadata) as i32 & 6;
+        #[cfg(not(windows))]
+        let hidden = 0;
+        let special = if metadata.is_dir() { hidden | 16 } else { hidden };
+        if special & !attributes == 0 && fits(&mask, &upper(&name)) {
+            names.push(name);
+        }
+    }
+    names.sort_by_cached_key(|name| upper(name));
+    let dots = [".", ".."].into_iter().filter(|name| attributes & 16 != 0 && fits(&mask, &upper(name)));
+    dots.map(String::from).chain(names).collect()
+}
+
+/// Whether a name fits a mask with `*` and `?`. Both are in upper case.
+fn fits(mask: &[char], name: &[char]) -> bool {
+    match (mask, name) {
+        ([], []) => true,
+        // Names without a dot fit too if only wildcards come after it
+        (['.', rest @ ..], []) => !rest.is_empty() && rest.iter().all(|c| matches!(c, '*' | '?')),
+        // ...but this is for those only
+        (['*', '.'], _) => !name.contains(&'.') || matches!(name, ['.'] | ['.', '.']),
+        (['*', rest @ ..], _) => fits(rest, name) || (!name.is_empty() && fits(mask, &name[1..])),
+        (['?', rest @ ..], [c, after @ ..]) if *c != '.' => fits(rest, after),
+        // There can be less than what the question marks stand for
+        (['?', rest @ ..], _) => fits(rest, name),
+        ([m, rest @ ..], [c, after @ ..]) => m == c && fits(rest, after),
+        _ => false,
+    }
+}
+
+impl TextHandle {
+    pub fn open(path: &str, mode: AccessMode) -> io::Result<Self> {
+        #[rustfmt::skip]
+        let (read, write, append) = match mode {
+            AccessMode::Read    => (true,  false, false),
+            AccessMode::Write   => (false, true,  false),
+            AccessMode::Special => (false, true,  true ),
+        };
+
+        let file = match storage::get() {
+            Some(storage) => {
+                let mut file = storage.open(path, match mode {
+                    AccessMode::Read => storage::Open::Existing,
+                    AccessMode::Write => storage::Open::Truncate,
+                    AccessMode::Special => storage::Open::Create,
+                })?;
+                if append {
+                    file.seek(SeekFrom::End(0))?;
+                }
+                OpenFile::Stored(file)
+            },
+            None => OpenFile::Real(
+                OpenOptions::new()
+                    .create(!read)
+                    .read(read)
+                    .write(write)
+                    .append(append)
+                    .truncate(write && !append)
+                    .open(path)?,
+            ),
+        };
+
+        Ok(match mode {
+            AccessMode::Read => TextHandle::Read(BufReader::new(file)),
+            AccessMode::Write | AccessMode::Special => TextHandle::Write(file.buffered()),
+        })
+    }
+
+    fn get_reader(&mut self) -> Result<&mut BufReader<OpenFile>> {
+        match self {
+            Self::Read(f) => Ok(f),
+            _ => Err(Error::CantRead),
+        }
+    }
+
+    /// IWannaOpen: the file being read, for GameMaker: Studio's file_text_read_real (gms/ini.rs)
+    pub fn reader(&mut self) -> Result<&mut BufReader<OpenFile>> {
+        self.get_reader()
+    }
+
+    fn get_writer(&mut self) -> Result<&mut BufWriter<OpenFile>> {
+        match self {
+            Self::Write(f) => Ok(f),
+            _ => Err(Error::CantWrite),
+        }
+    }
+
+    pub fn read_real(&mut self) -> Result<f64> {
+        Ok(read_real(self.get_reader()?)?)
+    }
+
+    pub fn read_string(&mut self) -> Result<Vec<u8>> {
+        let mut f = self.get_reader()?;
+        let mut bytes = read_until(&mut f, |c| c == 0x0a)?;
+        if bytes.last() == Some(&0x0a) {
+            // LF
+            bytes.pop();
+            f.seek(SeekFrom::Current(-1))?;
+            if bytes.last() == Some(&0x0d) {
+                // CR
+                bytes.pop();
+                f.seek(SeekFrom::Current(-1))?;
+            }
+        }
+        Ok(bytes)
+    }
+
+    pub fn write_real(&mut self, real: f64) -> Result<()> {
+        let text = if real.fract() == 0.0 { format!(" {:.0}", real) } else { format!(" {:.6}", real) };
+        self.get_writer()?.write_all(text.as_bytes())?;
+        Ok(())
+    }
+
+    pub fn write_string(&mut self, text: &[u8]) -> Result<()> {
+        self.get_writer()?.write_all(text)?;
+        Ok(())
+    }
+
+    pub fn write_newline(&mut self) -> Result<()> {
+        self.get_writer()?.write_all(b"\r\n")?;
+        Ok(())
+    }
+
+    pub fn skip_line(&mut self) -> Result<()> {
+        Ok(skip_line(&mut self.get_reader()?)?)
+    }
+
+    pub fn is_eof(&mut self) -> Result<bool> {
+        let f = self.get_reader()?;
+        let mut buf: [u8; 1] = [0];
+        let last_pos = f.stream_position()?;
+        let bytes_read = f.read(&mut buf)?;
+        f.seek(SeekFrom::Start(last_pos))?;
+        Ok(bytes_read == 0)
+    }
+
+    pub fn is_eoln(&mut self) -> Result<bool> {
+        let f = self.get_reader()?;
+        let mut buf: [u8; 2] = [0, 0];
+        let last_pos = f.stream_position()?;
+        let bytes_read = f.read(&mut buf)?;
+        f.seek(SeekFrom::Start(last_pos))?;
+        Ok(bytes_read == 0 || (buf[0] == 0x0d && buf[1] == 0x0a))
+    }
+
+    pub fn flush(&mut self) -> Result<()> {
+        match self {
+            Self::Read(_) => Ok(()),
+            Self::Write(f) => f.flush().map_err(|e| e.into()),
+        }
+    }
+}
+
+impl BinaryHandle {
+    pub fn open(path: &str, mode: AccessMode) -> io::Result<Self> {
+        let file = match storage::get() {
+            Some(storage) => OpenFile::Stored(storage.open(path, storage::Open::Create)?),
+            None => OpenFile::Real(Self::_open(path, mode)?),
+        };
+        match mode {
+            AccessMode::Read => Ok(Self::Read(BufReader::new(file))),
+            AccessMode::Write => Ok(Self::Write(file.buffered())),
+            AccessMode::Special => Ok(Self::ReadWrite(file)),
+        }
+    }
+
+    // Binary files are always created by GM if they doesn't exist, but in such
+    // cases it opens them in read-write mode rather than specified, so both the
+    // file_bin_read_byte() and file_bin_write_byte() works. However, we can't
+    // simply specify the .create(true) because it's explicitly disallowed in the
+    // code of std::fs for read-only mode. We also don't use Path::is_file()
+    // because it may theoretically fail if someone will create a file with the
+    // same name between testing and opening, and also would require an additional
+    // function call every time. Instead, when a read-only or write-only mode was
+    // requested for a file, we try first to create it and fail if it's exists.
+    fn _open(path: &str, mode: AccessMode) -> io::Result<File> {
+        let mut opts = OpenOptions::new();
+
+        #[rustfmt::skip]
+        let (read, write) = match mode {
+            AccessMode::Read    => (true,  false),
+            AccessMode::Write   => (false, true ),
+            AccessMode::Special => (true,  true ),
+        };
+
+        if !(read && write) {
+            // We don't return on other errors (that is, not AlreadyExists) here
+            // because the second call to .open() may give us a more exact one.
+            if let r @ Ok(_) = opts.create_new(true).read(true).write(true).open(path) {
+                return r
+            };
+
+            opts.create_new(false);
+        };
+
+        // Note that .create() is necessary here not only for read-write case but
+        // also to behave correctly if file was erased between .open() calls. Same
+        // is also the reason why this opening attempt is secondary, not primary.
+        opts.create(write) // not .create(true), read the initial comment why!
+            .read(read)
+            .write(write)
+            .open(path)
+    }
+
+    fn get_reader(&mut self) -> Result<&mut dyn Read> {
+        match self {
+            Self::Read(f) => Ok(f),
+            Self::Write(_) => Err(Error::CantRead),
+            Self::ReadWrite(f) => Ok(f),
+        }
+    }
+
+    fn get_writer(&mut self) -> Result<&mut dyn Write> {
+        match self {
+            Self::Read(_) => Err(Error::CantWrite),
+            Self::Write(f) => Ok(f),
+            Self::ReadWrite(f) => Ok(f),
+        }
+    }
+
+    fn get_seeker(&mut self) -> &mut dyn Seek {
+        match self {
+            Self::Read(f) => f,
+            Self::Write(f) => f,
+            Self::ReadWrite(f) => f,
+        }
+    }
+
+    pub fn clear(&mut self) -> Result<()> {
+        let f = match self {
+            Self::Read(_) => return Err(Error::CantWrite),
+            Self::Write(f) => f.get_mut(),
+            Self::ReadWrite(f) => f,
+        };
+        f.seek(SeekFrom::Start(0))?;
+        f.set_len(0)?;
+        Ok(())
+    }
+
+    pub fn read_byte(&mut self) -> Result<u8> {
+        let mut buf: [u8; 1] = [0];
+        // There are zeros after the end of the file, so a game goes on with a save that was cut off
+        if let Err(e) = self.get_reader()?.read_exact(&mut buf) {
+            if e.kind() != io::ErrorKind::UnexpectedEof {
+                return Err(e.into())
+            }
+        }
+        Ok(buf[0])
+    }
+
+    pub fn write_byte(&mut self, byte: u8) -> Result<()> {
+        self.get_writer()?.write_all(&[byte])?;
+        Ok(())
+    }
+
+    pub fn tell(&mut self) -> Result<u64> {
+        Ok(self.get_seeker().stream_position()?)
+    }
+
+    pub fn seek(&mut self, pos: i32) -> Result<()> {
+        self.get_seeker().seek(SeekFrom::Start(pos as u64))?;
+        Ok(())
+    }
+
+    pub fn size(&mut self) -> Result<u64> {
+        // TODO seek_stream_len feature
+        let seeker = self.get_seeker();
+        let pos = seeker.stream_position()?;
+        seeker.seek(SeekFrom::End(0))?;
+        let size = seeker.stream_position()?;
+        seeker.seek(SeekFrom::Start(pos))?;
+        Ok(size)
+    }
+
+    pub fn flush(&mut self) -> Result<()> {
+        match self {
+            Self::Read(_) => Ok(()),
+            Self::Write(f) => f.flush(),
+            Self::ReadWrite(f) => f.flush(),
+        }
+        .map_err(|e| e.into())
+    }
+}
+
+pub fn read_real(mut f: impl Read + Seek) -> io::Result<f64> {
+    // Read digits and at most one period or comma, plus one extra character
+    let mut period_seen = false;
+    let mut nonspace_seen = false;
+    let mut bytes = read_until(&mut f, |b| {
+        // If you read spaces or dashes at the start, skip them
+        if b == 0x20 || b == 0x2d {
+            return nonspace_seen
+        }
+        nonspace_seen = true;
+        // Comma or period
+        if b == 0x2e || b == 0x2c {
+            if period_seen {
+                true
+            } else {
+                period_seen = true;
+                false
+            }
+        } else {
+            b < 0x30 || b > 0x39
+        }
+    })?;
+    // read_until leaves a trailing character, so remove that
+    if let Some(&b) = bytes.last() {
+        if b < 0x30 || b > 0x39 {
+            // Remove the trailing character and step back if it's a CR
+            if bytes.pop().unwrap() == 0x0d {
+                f.seek(SeekFrom::Current(-1))?;
+            }
+        }
+    }
+    // Having done that, there may still be a trailing dot, so remove that
+    if let Some(&b) = bytes.last() {
+        if b == 0x2e || b == 0x2c {
+            bytes.pop();
+        }
+    }
+    // These bytes are guaranteed to be UTF-8 so no worries here
+    let mut text = String::from_utf8_lossy(bytes.as_slice()).replace(",", ".");
+    // Remove spaces and all dashes but one
+    let mut minus_seen = false;
+    text.retain(|c| {
+        if c == '-' {
+            if minus_seen {
+                return false
+            }
+            minus_seen = true;
+        }
+        c != ' '
+    });
+    text.parse().or(Ok(0.0))
+}
+
+pub fn skip_line(f: impl Read) -> io::Result<()> {
+    skip_until(f, |c| c == 0x0a)?;
+    Ok(())
+}
+
+pub fn file_exists(path: &str) -> bool {
+    storage::get().map_or_else(|| Path::new(path).is_file(), |storage| storage.is_file(path))
+}
+
+pub fn rename(from: &str, to: &str) -> Result<()> {
+    if let Some(storage) = storage::get() {
+        return Ok(storage.rename(from, to)?)
+    }
+    if !Path::new(to).exists() {
+        std::fs::rename(from, to)?;
+    }
+    Ok(())
+}
+
+pub fn copy(from: &str, to: &str) -> Result<()> {
+    if let Some(storage) = storage::get() {
+        return Ok(storage.copy(from, to)?)
+    }
+    std::fs::copy(from, to)?;
+    Ok(())
+}
+
+pub fn dir_exists(path: &str) -> bool {
+    storage::get().map_or_else(|| Path::new(path).is_dir(), |storage| storage.is_dir(path))
+}
+
+pub fn dir_create(path: &str) -> Result<()> {
+    if let Some(storage) = storage::get() {
+        return Ok(storage.create_dir(path)?)
+    }
+    std::fs::create_dir_all(path)?;
+    Ok(())
+}
+
+pub fn delete(path: &str) -> Result<()> {
+    if let Some(storage) = storage::get() {
+        return Ok(storage.delete(path)?)
+    }
+    if Path::new(path).exists() {
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
+pub fn load_image(path: &str) -> Result<RgbaImage> {
+    let data = storage::read(path)?;
+    let format = ImageFormat::from_path(path).or_else(|_| image::guess_format(&data))?;
+    match image::load_from_memory_with_format(&data, format) {
+        Ok(image) => Ok(image.into_rgba8()),
+        // A damaged image is invisible, but still there: games don't expect that drawing one is an error
+        Err(e @ ImageError::Decoding(_)) => {
+            match image::ImageReader::with_format(io::Cursor::new(&data), format).into_dimensions() {
+                Ok((width, height)) => {
+                    eprintln!("Warning: {} is damaged: {}", path, e);
+                    Ok(RgbaImage::new(width, height))
+                },
+                Err(_) => Err(e.into()),
+            }
+        },
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn load_animation(path: &str, imgnumb: usize) -> Result<Vec<RgbaImage>> {
+    if ImageFormat::from_path(path)? == ImageFormat::Gif {
+        GifDecoder::new(io::Cursor::new(storage::read(path)?))?
+            .into_frames()
+            .map(|r| r.map(|f| f.into_buffer()).map_err(Error::from))
+            .collect()
+    } else {
+        let image = load_image(path.as_ref())?;
+        let sprite_width = image.width() as usize / imgnumb;
+        let sprite_height = image.height() as usize;
+        // get pixel data for each frame
+        if imgnumb > 1 {
+            let mut images = Vec::with_capacity(imgnumb);
+            for i in 0..imgnumb {
+                let mut pixels = Vec::with_capacity(sprite_width * sprite_height * 4);
+                for row in image.rows() {
+                    for p in row.skip(i * sprite_width).take(sprite_width) {
+                        pixels.extend_from_slice(p.channels());
+                    }
+                }
+                images.push(RgbaImage::from_vec(sprite_width as _, sprite_height as _, pixels).unwrap());
+            }
+            Ok(images)
+        } else {
+            Ok(vec![image])
+        }
+    }
+}
+
+pub fn save_image<P: AsRef<Path>>(path: P, image: RgbaImage) -> Result<()> {
+    // save to png if the filename is .png otherwise bmp regardless of filename
+    let png = path.as_ref().extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("png")).unwrap_or(false);
+    let mut data = io::Cursor::new(Vec::new());
+    image.write_to(&mut data, if png { ImageFormat::Png } else { ImageFormat::Bmp })?;
+    storage::write(path, data.into_inner())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn masks() {
+        let fits = |mask: &str, name: &str| {
+            let upper = |s: &str| s.to_uppercase().chars().collect::<Vec<_>>();
+            super::fits(&upper(mask), &upper(name))
+        };
+        assert!(fits("*", "a.b") && fits("*.*", "a.b") && fits("*.*", "readme") && fits("*.*", ".."));
+        assert!(fits("*.OGG", "x.y.ogg") && !fits("*.ogg", "x.ogg2") && !fits("*.ogg", "ogg"));
+        assert!(fits("a?.txt", "ab.txt") && fits("a?.txt", "a.txt") && !fits("a?.txt", "abc.txt"));
+        assert!(fits("*.", "readme") && !fits("*.", "a.txt") && fits("*.", "."));
+        assert!(fits("[v1] é*", "[V1] ÉA") && !fits("", "a"));
+    }
+}

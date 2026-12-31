@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+exclude = ["gm8emulator-wow64"]
+members = [
+    # main projects
+    "gm8emulator",
+    "gm8decompiler",
+    "gml-parser",
+    "gm8exe",
+    # IWannaOpen: GameMaker: Studio 1.4 games
+    "gmsdata",
+    "gmsref",
+    # IWannaOpen: the PC that runs the real exe of games that have no bytecode
+    "minipc",
+]
+
+# IWannaOpen: local forks of the window and audio libraries, with Android support added
+[patch."https://github.com/viriuwu/ramen"]
+ramen = { path = "forks/ramen" }
+
+[patch."https://github.com/Adamcake/udon"]
+udon = { path = "forks/udon" }
+
+[profile.release]
+codegen-units = 1
+opt-level = 3
+lto = 'thin'
+strip = true
