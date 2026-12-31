@@ -1,5 +1,7 @@
 Base: https://github.com/Elrn3/OpenGMK (branch iwannaopen, f2233f9e)
 Changes since then, newest first:
+- New Super Mario Forever: remember the language, checkpoint and power-up, Escape goes back instead of ending the game, always widescreen
+- Find the four files that the game asks for under a wrong name
 - sprite_set_offset moves the origin that drawing uses
 - Draw the finished picture instead of blitting it, in the PS5's colour order
 - Save layer: no deadlock when a save fails while renaming or deleting, log every message once

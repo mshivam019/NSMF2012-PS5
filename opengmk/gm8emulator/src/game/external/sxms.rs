@@ -123,6 +123,11 @@ impl Sxms {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Stops all sound effects, but not the music
+    pub fn stop_sounds(&self) {
+        self.state().voices.fill_with(|| None);
+    }
+
     pub fn output(&self, channels: ChannelCount, sample_rate: SampleRate) -> Output {
         Output { state: self.clone(), channels, sample_rate, mix: Vec::new() }
     }

@@ -18,6 +18,7 @@ pub mod instance;
 pub mod instancelist;
 pub mod launch;
 pub mod math;
+pub mod nsmf;
 pub mod numbermap;
 pub mod pc;
 pub mod ps5;

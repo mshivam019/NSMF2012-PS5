@@ -1930,6 +1930,8 @@ impl Game {
             self.room.instance_list.remove_dummy(dummy_instance);
         }
 
+        crate::nsmf::before_room_start(self);
+
         // Run room start event for each instance
         self.run_other_event(4)?;
 
@@ -2616,6 +2618,7 @@ impl Game {
     }
 
     fn run_until_end(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        crate::nsmf::start(self);
         self.init()?;
         handle_scene_change!(self);
 
@@ -2626,6 +2629,7 @@ impl Game {
         loop {
             crate::devtest::before_frame(self);
             self.process_window_events();
+            crate::nsmf::before_frame(self);
 
             self.frame()?;
 
@@ -2643,6 +2647,8 @@ impl Game {
                     self.stop_recording_capture(recorder);
                 }
             }
+            handle_scene_change!(self);
+            crate::nsmf::after_frame(self);
             handle_scene_change!(self);
             if let Some(storage) = crate::storage::get() {
                 storage.save_changes();

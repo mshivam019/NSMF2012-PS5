@@ -34,7 +34,23 @@ const BACKUP_SUFFIX: &str = ".bak";
 /// A file that is written to in every frame is saved at least this often.
 const MAX_UNSAVED: Duration = Duration::from_secs(1);
 
+/// Files that New Super Mario Forever 2012 asks for under another name than they have, so it runs without them on
+/// Windows. Only used if there's no file with the name it asks for.
+const MISNAMED: [([&str; 3], [&str; 3]); 4] = [
+    (["data", "s", "mario_deploy_bomb.ogg"], ["data", "s", "mario_deploy_bomb.wav"]),
+    (["data", "s", "step_oil_2.mp3"], ["data", "s", "step_oil_2.wav"]),
+    (["data", "s", "BGM_SWITCH.mp3"], ["data", "m", "BGM_SWITCH.mp3"]),
+    (["data", "gfx", "000-waterunder-firsplan.png"], ["data", "gfx", "000_waterunder_firsplan.png"]),
+];
+
 static STORAGE: OnceLock<Arc<Storage>> = OnceLock::new();
+
+static BEFORE_SAVE: OnceLock<fn(&Path, &[u8])> = OnceLock::new();
+
+/// Has a function called right before a file of the game is replaced, with its path and what will be in it.
+pub fn before_save(function: fn(&Path, &[u8])) {
+    let _ = BEFORE_SAVE.set(function);
+}
 
 /// Makes the game's files go through a save folder. Can be done once, before the game starts.
 pub fn init(game_dir: &Path, save_dir: &Path) -> io::Result<()> {
@@ -354,7 +370,11 @@ impl Storage {
 
     /// Finds a file or folder on the disk.
     fn find_parts(&self, name: &[&str]) -> Option<PathBuf> {
-        self.saved(name).or_else(|| self.in_game_dir(name))
+        self.saved(name).or_else(|| self.in_game_dir(name)).or_else(|| {
+            let same = |other: &[&str]| other.len() == name.len() && other.iter().zip(name).all(|(a, b)| same_name(a, b));
+            let (_, real) = MISNAMED.iter().find(|(asked, _)| same(asked))?;
+            self.in_game_dir(real)
+        })
     }
 
     fn renamed(&self, name: &[&str]) -> Option<Arc<Mutex<Contents>>> {
@@ -437,6 +457,9 @@ impl Storage {
         if contents.only_memory {
             contents.unsaved_since = None;
             return
+        }
+        if let Some(function) = BEFORE_SAVE.get() {
+            function(&contents.target, &contents.data);
         }
         match write_safely(&contents.target, &contents.data, !contents.backed_up) {
             Ok(()) => {
@@ -715,6 +738,22 @@ mod tests {
         assert_eq!(fs::read(folders.saved(SAVE)).unwrap(), b"orXXinal");
         assert_eq!(fs::read(folders.0.join("game").join(SAVE)).unwrap(), b"original");
         assert_eq!(contents(&folders.start(), SAVE).unwrap(), b"orXXinal");
+    }
+
+    #[test]
+    fn files_with_a_wrong_name() {
+        let folders = Folders::new("misnamed");
+        let game = folders.0.join("game/data");
+        fs::create_dir_all(game.join("m")).unwrap();
+        fs::write(game.join("gfx/000_waterunder_firsplan.png"), b"water").unwrap();
+        fs::write(game.join("m/BGM_SWITCH.mp3"), b"switch").unwrap();
+        let storage = folders.start();
+        assert_eq!(contents(&storage, "./data/gfx/000-waterunder-firsplan.png").unwrap(), b"water");
+        assert_eq!(contents(&storage, "data\\s\\bgm_switch.MP3").unwrap(), b"switch");
+        assert!(contents(&storage, "data/s/step_oil_2.mp3").is_err());
+        // The right name comes first
+        fs::write(game.join("gfx/000-waterunder-firsplan.png"), b"other").unwrap();
+        assert_eq!(contents(&storage, "data/gfx/000-waterunder-firsplan.png").unwrap(), b"other");
     }
 
     #[test]
