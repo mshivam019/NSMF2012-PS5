@@ -4,13 +4,13 @@ A native PS5 port of Softendo's 2012 fan game, built on [OpenGMK](https://github
 
 Real widescreen, DualSense controls, and saves that also remember your language, checkpoint and power-up.
 
-**[Setup guide](docs/SETUP.md)** · [Building](docs/BUILDING.md)
+**[Download](https://github.com/mshivam019/NSMF2012-PS5/releases/latest)** · **[Setup guide](docs/SETUP.md)** · [Building](docs/BUILDING.md)
 
 ## Status
 
 The port works on a PS5 with firmware 9.00: picture, music, controller and saves. Level 1-1, the map and the menus have been played; later levels have not been tested.
 
-**There is no download yet.** The engine is under the GPL-2.0-only, and the PS5's OpenGL driver and app template are under the GPL-3.0-or-later. An app that contains both can only be passed on with permission from the authors of one side. The source here is complete, so you can build it for yourself.
+**Licences:** the app joins GPL-2.0-only and GPL-3.0-or-later code, which needs additional permission from the authors. They [have been asked](https://github.com/BlackBearRevived/ps5-opengl/issues/60) and have not answered yet. If they object, the download will be removed. See [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Getting the game safely
 

@@ -16,7 +16,7 @@ This needs SDL2 and Rust. Version 1.77 was used; others are untested.
 
 You need:
 
-- [ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) 0.3.0, built with its SDL2
+- [ps5-opengl](https://github.com/BlackBearRevived/ps5-opengl) 0.3.0 with the patches in `rust-ps5/patches/`, built with its SDL2 for 2160p and 120 Hz
 - [ps5-native-app-boilerplate](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) with the PS5 Payload SDK
 - Clang 18, and Rust 1.77 with its source (`rust-src`)
 
@@ -30,4 +30,6 @@ cd opengmk
 
 The title is in `rust-ps5/build/PPSA99650/dist/PPSA99650`. `rust-ps5/make-art.py` converts a picture to the background's format.
 
-A build links the engine (GPL-2.0-only) with GPL-3.0-or-later parts. You can use it yourself, but the two licences don't allow passing it on without additional permission.
+`package.sh OUT_DIR` makes the release ZIP from it, without game files.
+
+A build links GPL-2.0-only with GPL-3.0-or-later code. Read [LICENSES.md](LICENSES.md) before you pass one on.

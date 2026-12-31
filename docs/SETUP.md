@@ -1,6 +1,6 @@
 # Setup guide
 
-> **There is no download yet.** The app will appear under [Releases](https://github.com/mshivam019/NSMF2012-PS5/releases) once a licence question is settled, see [Status](../README.md#status). The steps below are for that download.
+The app does not include the game. You add its files yourself, from the safe source below.
 
 ## What you need
 
@@ -22,7 +22,7 @@
 
 ## 2. Put the folder together
 
-Unzip the port. Copy the game's files into its `assets` folder, so that it looks like this:
+Download `PPSA99650.zip` from the [latest release](https://github.com/mshivam019/NSMF2012-PS5/releases/latest) and unzip it. Copy the game's files into its `assets` folder, so that it looks like this:
 
 ```
 PPSA99650/
@@ -42,6 +42,8 @@ PPSA99650/
 1. Copy the whole `PPSA99650` folder to a folder that ShadowMount scans, for example `/data/homebrew/`.
 2. Over FTP, give the folder another name while it is copied, such as `copying`, and rename it to `PPSA99650` at the end. ShadowMount can otherwise pick it up half finished.
 3. Wait until **New Super Mario Forever** appears on the home screen, then start it.
+
+**Installed from a store on the PS5?** Copy `NSMFSlightlyFixed.exe`, `custom_levels` and `data` over FTP into the `assets` folder of the installed `PPSA99650` folder.
 
 The first start loads about 380 pictures. Then choose your language with left and right and confirm with Cross.
 
@@ -66,6 +68,10 @@ To change the language later, hold Triangle while the game starts. The options a
 The game saves by itself on the map. This port also remembers the language, the last checkpoint and the power-up that Mario wears; the Windows version forgets them.
 
 Deleting the app from the home screen deletes the saves too.
+
+## Updating
+
+Close the game, then replace the app's files. Keep your game files in `assets`; if an update removed them, copy them there again. Saves are stored elsewhere on the PS5 and stay.
 
 ## Optional: music in five places
 
