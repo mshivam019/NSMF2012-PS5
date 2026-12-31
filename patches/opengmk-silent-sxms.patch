@@ -1,0 +1,14 @@
+diff --git a/gm8emulator/src/game/external.rs b/gm8emulator/src/game/external.rs
+index cd50a1a9..97a3740c 100644
+--- a/gm8emulator/src/game/external.rs
++++ b/gm8emulator/src/game/external.rs
+@@ -128,6 +128,9 @@ impl ExternalManager {
+         let dll = Path::new(dll).file_name().and_then(|oss| oss.to_str()).unwrap_or(dll);
+ 
+         let mut dummy = None;
++        if cfg!(unix) && dll.eq_ignore_ascii_case("sxms.dll") {
++            return Some(gml::Value::Real(1.into()))
++        }
+         if self.dummy_audio {
+             if dll.eq_ignore_ascii_case("gmfmodsimple.dll") {
+                 if sym == "FMODSoundAdd" {

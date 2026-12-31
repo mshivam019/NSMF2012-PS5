@@ -1,0 +1,11 @@
+# Game files, downloads, extracted game code and toolchains stay out of the repo
+/original/
+/run-*/
+/dl/
+/src-original/
+/src-fixed/
+/shots/
+/ref/
+/.rust/
+target/
+*.log
