@@ -9,3 +9,6 @@
 /.rust/
 target/
 *.log
+/engine/
+/wt-*/
+/work/
