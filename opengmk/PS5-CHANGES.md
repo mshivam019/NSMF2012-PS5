@@ -1,5 +1,6 @@
 Base: https://github.com/Elrn3/OpenGMK (branch iwannaopen, f2233f9e)
 Changes since then, newest first:
+- New Super Mario Forever: holding Escape at the save slots goes back to the title screen
 - New Super Mario Forever: draw the Polish letters
 - New Super Mario Forever: destroy the particle systems of explosions once they're empty
 - NSMF extras: keep a power-up from an item at once, save the lives after a game over once all are there

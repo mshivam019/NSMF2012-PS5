@@ -128,6 +128,21 @@ impl Sxms {
         self.state().voices.fill_with(|| None);
     }
 
+    /// Plays a music file instead of what's playing. Returns whether that worked.
+    pub fn play_music(&self, path: &str) -> bool {
+        let looping = {
+            let mut state = self.state();
+            state.music = None;
+            state.music_paused = false;
+            state.music_looping
+        };
+        // Read and opened without the lock, so the mixer doesn't have to wait
+        let music = load(path, |file| Music::open(file, looping));
+        let playing = music.is_some();
+        self.state().music = music;
+        playing
+    }
+
     pub fn output(&self, channels: ChannelCount, sample_rate: SampleRate) -> Output {
         Output { state: self.clone(), channels, sample_rate, mix: Vec::new() }
     }
@@ -431,17 +446,7 @@ pub fn lookup(symbol: &str) -> Option<Function> {
         // Music
         "SXMS_C_Play" => |game, args| {
             let path = arg_path(game, args, 0);
-            let looping = {
-                let mut state = state(game);
-                state.music = None;
-                state.music_paused = false;
-                state.music_looping
-            };
-            // Read and opened without the lock, so the mixer doesn't have to wait
-            let music = load(&path, |file| Music::open(file, looping));
-            let result = if music.is_some() { 2 } else { 0 };
-            state(game).music = music;
-            Ok(result.into())
+            Ok(if game.audio.sxms.play_music(&path) { 2 } else { 0 }.into())
         },
         "SXMS_C_Stop" => |game, _| {
             if let Some(music) = &mut state(game).music {

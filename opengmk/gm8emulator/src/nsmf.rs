@@ -8,8 +8,8 @@
 //! Explosions and cannon smoke create particle systems and types which the game never destroys. That's done here, once
 //! nothing uses them.
 //!
-//! Escape ends the game in the original. Here, holding it goes back: from a level to the map, and from there to the room
-//! with the save slots.
+//! Escape ends the game in the original. Here, holding it goes back: from a level to the map, from there to the room
+//! with the save slots, and from there to the title screen.
 //!
 //! What is kept for a save slot is only used as long as the slot in the game's save file is the one it belongs to: with
 //! it is kept a hash of that slot. When the game saves, `before_save` writes the new hash first. So whenever the program
@@ -136,12 +136,15 @@ const EXPLOSION_TYPES: [&str; 3] = ["prt1", "prt2", "prt3"];
 const CLEANING: u32 = 60;
 /// How long Escape has to be held, in seconds
 const HOLD: f64 = 0.5;
+/// The game starts this in the room with the flags, and lets it go on at the title screen
+const TITLE_MUSIC: &str = "data/m/title_screen.ogg";
 
 /// The save files of the Slightly-Fixed Edition and of the original
 const SAVES: [&str; 2] = ["savegame.dat", "data/gfx/beetlee_h.jpg"];
 
 const LANGUAGE_ROOM: &[u8] = b"room_wybierz_jezyk";
 const SLOTS_ROOM: &[u8] = b"save_game_room";
+const TITLE_ROOM: &[u8] = b"room_title_screen_and_options";
 const MAPS: &[u8] = b"room_map_";
 
 thread_local! {
@@ -221,6 +224,8 @@ struct State {
     lost_for: u32,
     /// The global variables as they are when the game gets to the slots for the first time
     fresh: Option<DummyFieldHolder>,
+    /// Whether the title screen was opened from the slots. The options can be changed there.
+    from_title: bool,
     /// How many particle systems and types there were then: those the game keeps using
     particles: (usize, usize),
     frames: u32,
@@ -450,6 +455,7 @@ pub fn start(game: &mut Game) {
         slot: None,
         lost_for: 0,
         fresh: None,
+        from_title: false,
         particles: (0, 0),
         frames: 0,
         held: None,
@@ -479,6 +485,10 @@ pub fn before_room_start(game: &mut Game) {
 fn room_name(game: &Game) -> &[u8] {
     let room = usize::try_from(game.room.id).ok().and_then(|room| game.assets.rooms.get(room)?.as_ref());
     room.map_or(&[], |room| room.name.as_ref())
+}
+
+fn room_named(game: &Game, name: &[u8]) -> Option<i32> {
+    game.assets.rooms.iter().position(|room| room.as_ref().map_or(false, |room| room.name.as_ref() == name)).map(|id| id as i32)
 }
 
 /// To be called before every frame. Takes the keys away from the game that it shouldn't see.
@@ -512,9 +522,18 @@ fn take_keys(game: &mut Game, state: &mut State) {
     }
 }
 
-/// Goes from a level to the map, or from there to the slots. Returns false if that isn't possible now.
+/// Goes from a level to the map, from there to the slots, or from there to the title screen. Returns false if that isn't possible now.
 fn go_back(game: &mut Game, state: &mut State) -> bool {
     let ids = state.ids;
+    if room_name(game) == SLOTS_ROOM && game.scene_change.is_none() && count(game, ids.curtain) == 0 {
+        let (Some(fresh), Some(title)) = (&state.fresh, room_named(game, TITLE_ROOM)) else { return false };
+        game.globals = fresh.clone();
+        game.audio.sxms.stop_sounds();
+        game.audio.sxms.play_music(to_path(TITLE_MUSIC).as_ref());
+        state.from_title = true;
+        game.scene_change = Some(SceneChange::Room(title));
+        return true
+    }
     if state.slot.is_none() || game.scene_change.is_some() || count(game, ids.curtain) > 0 || ids.get(game, PAUSE) != 0.0 {
         return false
     }
@@ -524,8 +543,7 @@ fn go_back(game: &mut Game, state: &mut State) -> bool {
         if busy || ids.get(game, MAP_TIME) < 1000.0 || variable(game, ids.map_player, ids.walking) != Some(0.0) {
             return false
         }
-        let slots = game.assets.rooms.iter().position(|r| r.as_ref().map_or(false, |r| r.name.as_ref() == SLOTS_ROOM));
-        game.scene_change = slots.map(|room| SceneChange::Room(room as i32));
+        game.scene_change = room_named(game, SLOTS_ROOM).map(SceneChange::Room);
     } else {
         let map = ids.get(game, MAP_ROOM) as i32;
         let is_map = usize::try_from(map)
@@ -587,6 +605,10 @@ fn update(game: &mut Game, state: &mut State) {
             state.slot = None;
             state.taken_along = None;
             match &state.fresh {
+                Some(_) if state.from_title => {
+                    state.from_title = false;
+                    state.fresh = Some(game.globals.clone());
+                },
                 // Nothing of the slot that was played may be in another one
                 Some(fresh) => {
                     game.globals = fresh.clone();
