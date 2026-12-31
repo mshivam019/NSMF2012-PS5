@@ -4,7 +4,24 @@ A native PS5 port of Softendo's 2012 fan game, built on [OpenGMK](https://github
 
 **Status: in development.** The engine runs the game to its language screen on Linux. Nothing has run on a PS5 yet, and there is no download.
 
-You need your own copy of the game. No game files are included.
+## Getting the game safely
+
+No game files are included here. Get the game from **one place only**:
+
+**[Slightly-Fixed Edition v1.1.1 on GitHub](https://github.com/CST1229/NSMF2012SlightlyFixed/releases/tag/v1.1.1)**, file `NSMFSlightlyFixed-v1.1.1.zip`
+
+It is a fan-made repair of the original, with no installer and no toolbar. Check the file before you use it. Its SHA-256 must be:
+
+```
+27205401a6d5bdaf17ecde2c9fc75486da237d7e20474caac907fca553d8bb81
+```
+
+On Windows, run `certutil -hashfile NSMFSlightlyFixed-v1.1.1.zip SHA256`. On Linux, run `sha256sum NSMFSlightlyFixed-v1.1.1.zip`.
+
+> [!WARNING]
+> **Do not search for this game on download sites.** Fake Mario Forever installers have spread [malware that steals passwords and mines cryptocurrency](https://www.bleepingcomputer.com/news/security/trojanized-super-mario-game-used-to-install-windows-malware), and repacks such as "Super Mario Forever 2015" come with a toolbar. If the checksum does not match, delete the file.
+
+The port will not need any Windows program to be run: it only reads the game's files.
 
 ## In this repository
 
@@ -13,7 +30,6 @@ You need your own copy of the game. No game files are included.
 | `NOTES.md` | What the game is, why the original breaks, and what the port needs |
 | `rust-ps5/` | Building Rust code as a PS5 title |
 | `dump-tool/` | Lists the scripts, objects and rooms of a GameMaker 8 game |
-| Branch `engine` | OpenGMK with the changes for this port |
 
 ## Credits
 
