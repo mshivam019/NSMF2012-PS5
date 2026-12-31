@@ -24,3 +24,8 @@ https://github.com/zikthegreen/NSMF2012SlightlyFixedPlus.
 - `run-game.sh`: starts the fixed game with Wine, without internet or access to other files.
 - `hidden.sh`: runs a program on a hidden screen and takes screenshots.
 - `dump-tool`: extracts the scripts, objects and rooms of a GameMaker 8 game.
+
+## First console run (31 Dec 2026, PS5 9.00)
+The Rust self-test (`rust-ps5/selftest`, title PPSA99710) ran for 20 seconds and closed cleanly. Working: SDL2 window and OpenGL 4.6 at
+3840x2160 60 Hz, audio at 44100 Hz, controller, threads, thread-locals, time, writing and renaming files, panic messages.
+Failing: `std::fs::copy` (EINVAL) and `std::fs::read_dir` on `/download0` (EPERM).
