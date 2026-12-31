@@ -10,6 +10,7 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 pub struct PSIterDrawOrder(usize);
 impl PSIterDrawOrder {
@@ -99,6 +100,11 @@ impl Manager {
         (systems.clone().count(), systems.map(|system| system.particles.len()).sum())
     }
 
+    /// The first ids of a system and a type that are after all there are now
+    pub fn allocated(&self) -> (usize, usize) {
+        (self.systems.len(), self.types.len())
+    }
+
     pub fn get_system(&self, id: i32) -> Option<&Box<System>> {
         self.systems.get_asset(id)
     }
@@ -155,6 +161,45 @@ impl Manager {
         if self.systems.get_asset(id).is_some() {
             self.systems[id as usize] = None;
             self.draw_order.retain(|e| *e != id);
+        }
+    }
+
+    /// Destroys systems without particles and types that no particle has. Only those after the first `kept` systems and
+    /// types, and none of those in the lists of what the game may still use.
+    pub fn destroy_unused(&mut self, kept: (usize, usize), systems: &[i32], types: &[i32]) {
+        // What effect_create_above and the like made for themselves, once they were used
+        let (own_systems, mut own_types) = match &self.effects {
+            Some(e) => {
+                let several = [
+                    e.ring_types,
+                    e.ellipse_types,
+                    e.firework_types,
+                    e.smoke_types,
+                    e.smokeup_types,
+                    e.star_types,
+                    e.spark_types,
+                    e.flare_types,
+                    e.cloud_types,
+                ];
+                let types = several.concat().into_iter().chain(e.explosion_types).chain([e.rain_type, e.snow_type]);
+                (vec![e.system_above, e.system_below], types.collect())
+            },
+            None => (Vec::new(), Vec::new()),
+        };
+        own_types.extend(self.dnd_types);
+        for id in kept.0..self.systems.len() {
+            let empty = self.systems[id].as_ref().map_or(false, |system| system.particles.is_empty());
+            let own = own_systems.contains(&(id as i32)) || self.dnd_system == id as i32;
+            if empty && !own && !systems.contains(&(id as i32)) {
+                self.destroy_system(id as i32);
+            }
+        }
+        let used: HashSet<i32> = self.systems.iter().flatten().flat_map(|s| s.particles.iter().map(|p| p.ptype)).collect();
+        for id in kept.1..self.types.len() {
+            let kept = own_types.contains(&(id as i32)) || types.contains(&(id as i32)) || used.contains(&(id as i32));
+            if self.types[id].is_some() && !kept {
+                self.destroy_type(id as i32);
+            }
         }
     }
 

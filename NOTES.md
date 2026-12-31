@@ -29,3 +29,10 @@ https://github.com/zikthegreen/NSMF2012SlightlyFixedPlus.
 The Rust self-test (`rust-ps5/selftest`, title PPSA99710) ran for 20 seconds and closed cleanly. Working: SDL2 window and OpenGL 4.6 at
 3840x2160 60 Hz, audio at 44100 Hz, controller, threads, thread-locals, time, writing and renaming files, panic messages.
 Failing: `std::fs::copy` (EINVAL) and `std::fs::read_dir` on `/download0` (EPERM).
+
+## Music in PlayStation formats
+
+Five tracks are PSF files, which Windows plays through a Winamp plug-in. The engine plays a file with the same name plus
+`.ogg` instead, for example `data/m/boss.psf.ogg`. Audacious (its OpenPSF plug-in with the FileWriter output) converts
+four of them: `boss.psf`, `theeng.psf`, `bonus_toad_house_1.PSF` and `bonus_armaten_shooten.psf2`. It writes silence for
+`bonus_toad_house_2.psf`, so that room uses the track of the first one.

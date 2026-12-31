@@ -1,5 +1,8 @@
 Base: https://github.com/Elrn3/OpenGMK (branch iwannaopen, f2233f9e)
 Changes since then, newest first:
+- New Super Mario Forever: draw the Polish letters
+- New Super Mario Forever: destroy the particle systems of explosions once they're empty
+- NSMF extras: keep a power-up from an item at once, save the lives after a game over once all are there
 - New Super Mario Forever: remember the language, checkpoint and power-up, Escape goes back instead of ending the game, always widescreen
 - Find the four files that the game asks for under a wrong name
 - sprite_set_offset moves the origin that drawing uses

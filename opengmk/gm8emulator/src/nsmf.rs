@@ -5,6 +5,9 @@
 //!
 //! The Slightly-Fixed Edition is always played in its widescreen mode.
 //!
+//! Explosions and cannon smoke create particle systems and types which the game never destroys. That's done here, once
+//! nothing uses them.
+//!
 //! Escape ends the game in the original. Here, holding it goes back: from a level to the map, and from there to the room
 //! with the save slots.
 //!
@@ -95,7 +98,7 @@ const GLOBALS: [&str; 32] = [
 
 /// Mario's largest power-up number
 const POWERS: i32 = 10;
-/// How many frames ago Mario must have been hit for it to count
+/// For how many frames a value must have been the same to count
 const SETTLED: u32 = 60;
 const MIN_PAUSE: Duration = Duration::from_secs(1);
 
@@ -118,6 +121,19 @@ const AFTER_DEATH: [(&str, f64); 13] = [
 ];
 /// What Mario takes along to the map: points, lives, coins, red coins and stars. Loading the map resets them.
 const TAKEN_ALONG: [&str; 5] = ["punkty", "zycia", "coins", "coins_red", "happy_stars"];
+/// The objects that create particle systems and types while the game is played, and the variables they keep them in
+const EXPLOSIONS: [&str; 6] = [
+    "o_wystrzal_z_armaty",
+    "o_fajny_duzy_wybuch_1",
+    "o_fajny_duzy_wybuch_1_light",
+    "o_dymek_za_mario_armaty",
+    "o_duel_ball",
+    "o_duel_ball_life",
+];
+const EXPLOSION_SYSTEM: &str = "explosion";
+const EXPLOSION_TYPES: [&str; 3] = ["prt1", "prt2", "prt3"];
+/// How often to look for particle systems that aren't used any more, in frames
+const CLEANING: u32 = 60;
 /// How long Escape has to be held, in seconds
 const HOLD: f64 = 0.5;
 
@@ -176,6 +192,9 @@ struct Ids {
     map_player: i32,
     player: i32,
     curtain: i32,
+    explosions: [i32; EXPLOSIONS.len()],
+    explosion_system: usize,
+    explosion_types: [usize; EXPLOSION_TYPES.len()],
     checkpoint: i32,
     death: i32,
 }
@@ -202,12 +221,17 @@ struct State {
     lost_for: u32,
     /// The global variables as they are when the game gets to the slots for the first time
     fresh: Option<DummyFieldHolder>,
+    /// How many particle systems and types there were then: those the game keeps using
+    particles: (usize, usize),
+    frames: u32,
     /// How long Escape has been held, in frames. None if it isn't, or if it already did something.
     held: Option<u32>,
     /// What to restore once the map is loaded
     taken_along: Option<[f64; TAKEN_ALONG.len()]>,
-    /// What has to be the same as in the last save of the map: the power-up, lives, and whether a level was completed
-    settled: Option<[f64; 3]>,
+    /// What was the same when the map last saved the game: the power-up, whether a level was completed, and the lives
+    settled: Option<([f64; 2], f64)>,
+    /// The lives in the last frame, and for how many frames they have been the same
+    lives: (f64, u32),
 }
 
 fn with_state(function: impl FnOnce(&mut State)) {
@@ -345,6 +369,9 @@ impl Ids {
             map_player: object("o_map_player_1"),
             player: object("obj_mario"),
             curtain: object("o_BLANKER_MARIO_HEAD_OUT"),
+            explosions: EXPLOSIONS.map(object),
+            explosion_system: game.compiler.get_field_id(EXPLOSION_SYSTEM.as_bytes()),
+            explosion_types: EXPLOSION_TYPES.map(|name| game.compiler.get_field_id(name.as_bytes())),
             checkpoint: object("o_check_point_1"),
             death: object("o_mario_dies"),
             globals: GLOBALS.map(|name| game.compiler.get_field_id(name.as_bytes())),
@@ -403,6 +430,8 @@ pub fn start(game: &mut Game) {
     if !["save_game_room", "room_wybierz_jezyk", "room_rozdzielacz_gdzie_isc", "room_FIRST_FIRST_LEVEL"].into_iter().all(named) {
         return
     }
+    // The font is a sprite with the letters in the order of the Polish Windows
+    game.encoding = encoding_rs::WINDOWS_1250;
     let ids = Ids::new(game);
     let extras = match storage::read(to_path(FILE).as_ref()) {
         Ok(file) => Extras::from_bytes(&file).unwrap_or_else(|| {
@@ -421,9 +450,12 @@ pub fn start(game: &mut Game) {
         slot: None,
         lost_for: 0,
         fresh: None,
+        particles: (0, 0),
+        frames: 0,
         held: None,
         taken_along: None,
         settled: None,
+        lives: (0.0, 0),
     })));
     storage::before_save(before_save);
 }
@@ -523,9 +555,14 @@ fn save_map(game: &mut Game, state: &mut State) {
         state.settled = None;
         return
     }
-    let now = [POWER, LIVES, COMPLETED].map(|variable| ids.get(game, variable));
-    if state.settled != Some(now) {
-        state.settled = Some(now);
+    let now = [POWER, COMPLETED].map(|variable| ids.get(game, variable));
+    // After a game over, the game gives the lives one by one
+    let lives = ids.get(game, LIVES);
+    state.lives = if state.lives.0 == lives { (lives, state.lives.1 + 1) } else { (lives, 0) };
+    let changed = state.settled.map_or(true, |(before, _)| before != now)
+        || (state.lives.1 == SETTLED && state.settled.map_or(true, |(_, before)| before != lives));
+    if changed && lives >= 0.0 {
+        state.settled = Some((now, lives));
         let instances = &game.room.instance_list;
         if let Some(player) = instances.iter_by_object(ids.map_player).next(instances) {
             if let Some(field) = instances.get(player).fields.borrow_mut().get_mut(&ids.time_until_save) {
@@ -555,7 +592,10 @@ fn update(game: &mut Game, state: &mut State) {
                     game.globals = fresh.clone();
                     game.audio.sxms.stop_sounds();
                 },
-                None => state.fresh = Some(game.globals.clone()),
+                None => {
+                    state.fresh = Some(game.globals.clone());
+                    state.particles = game.particles.allocated();
+                },
             }
         },
         b"room_rozdzielacz_gdzie_isc" if entered => load_slot(game, state),
@@ -567,10 +607,31 @@ fn update(game: &mut Game, state: &mut State) {
         },
     }
 
+    state.frames += 1;
+    if state.frames % CLEANING == 0 && state.fresh.is_some() {
+        clean_particles(game, state);
+    }
+
     if state.extras != state.written && state.last_write.map_or(true, |last| last.elapsed() >= MIN_PAUSE) {
         state.last_write = Some(Instant::now());
         state.write();
     }
+}
+
+fn clean_particles(game: &mut Game, state: &State) {
+    let ids = state.ids;
+    let (mut systems, mut types) = (Vec::new(), Vec::new());
+    let instances = &game.room.instance_list;
+    for object in ids.explosions {
+        let mut iter = instances.iter_by_object(object);
+        while let Some(instance) = iter.next(instances) {
+            let fields = instances.get(instance).fields.borrow();
+            let id = |field: &usize| fields.get(field).and_then(|field| field.get(0)).map(|id| f64::from(id) as i32);
+            systems.extend(id(&ids.explosion_system));
+            types.extend(ids.explosion_types.iter().filter_map(id));
+        }
+    }
+    game.particles.destroy_unused(state.particles, &systems, &types);
 }
 
 /// The room with the two flags
@@ -640,7 +701,7 @@ fn play(game: &mut Game, state: &mut State, slot: usize, on_map: bool, entered: 
     });
     let checkpoint = if checkpoint.flag == 0 { Default::default() } else { checkpoint };
     let reached = checkpoint.flag != 0 && entry.checkpoint != checkpoint;
-    let changed = entry.checkpoint != checkpoint;
+    let before = (entry.power, entry.checkpoint);
     entry.checkpoint = checkpoint;
 
     let dying = count(game, ids.death) > 0;
@@ -657,7 +718,7 @@ fn play(game: &mut Game, state: &mut State, slot: usize, on_map: bool, entered: 
     } else {
         state.lost_for = 0;
     }
-    if changed {
+    if state.extras.slots[slot].map(|entry| (entry.power, entry.checkpoint)) != Some(before) {
         // Happens rarely, so this doesn't have to wait
         state.write();
     }
