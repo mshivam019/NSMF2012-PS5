@@ -688,10 +688,9 @@ impl Game {
             });
 
         let window = builder.build()?;
-        #[cfg(not(any(target_os = "windows", target_os = "android")))]
-        if crate::storage::get().is_some() {
-            window.set_fullscreen(true);
-        }
+        // The PS5 has nothing else. On a desktop it's up to the game.
+        #[cfg(target_os = "freebsd")]
+        window.set_fullscreen(true);
         #[cfg(feature = "tas")]
         let ffmpeg_recorder = capture_recording.then(|| {
             Command::new("ffmpeg")

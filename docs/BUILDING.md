@@ -2,7 +2,7 @@
 
 Tested on Linux only.
 
-## On a PC, for testing
+## For Linux
 
 ```
 cd opengmk
@@ -10,7 +10,9 @@ cargo build --release -p gm8emulator --no-default-features --bin gm8run
 target/release/gm8run path/to/NSMFSlightlyFixed.exe path/to/save-folder
 ```
 
-This needs SDL2 and Rust. Version 1.77 was used; others are untested.
+This needs SDL2 and Rust. Version 1.77 was used; others are untested. Without the two paths, it plays `game/NSMFSlightlyFixed.exe` next to the program and saves in `~/.local/share/nsmf2012`.
+
+`linux/package.sh SDL2-2.32.10.tar.gz OUT_DIR` makes the release file, with [SDL2](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) built in. Run it on Ubuntu 22.04, as the result needs the glibc of the system it was built on or a newer one. SDL2 needs the development packages of X11, Wayland, libxkbcommon, libdecor, EGL, udev, D-Bus, PulseAudio, PipeWire and ALSA for what it should support.
 
 ## For the PS5
 

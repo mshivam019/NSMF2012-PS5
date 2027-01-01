@@ -1,16 +1,16 @@
-# New Super Mario Forever 2012 for PS5
+# New Super Mario Forever 2012 for PS5 and Linux
 
-A native PS5 port of Softendo's 2012 fan game, built on [OpenGMK](https://github.com/OpenGMK/OpenGMK), an open-source engine for GameMaker 8 games.
+A native PS5 port, also for Linux, of Softendo's 2012 fan game, built on [OpenGMK](https://github.com/OpenGMK/OpenGMK), an open-source engine for GameMaker 8 games.
 
 Real widescreen, DualSense controls, and saves that also remember your language, checkpoint and power-up.
 
-**[Download](https://github.com/mshivam019/NSMF2012-PS5/releases/latest)** · **[Setup guide](docs/SETUP.md)** · [Building](docs/BUILDING.md)
+**[Download](https://github.com/mshivam019/NSMF2012-PS5/releases/latest)** · **[PS5 setup](docs/SETUP.md)** · **[Linux setup](docs/LINUX.md)** · [Building](docs/BUILDING.md)
 
 ## Status
 
-The port works on a PS5 with firmware 9.00: picture, music, controller and saves. Level 1-1, the map and the menus have been played; later levels have not been tested.
+The port works on a PS5 with firmware 9.00: picture, music, controller and saves. Level 1-1, the map and the menus have been played; later levels have not been tested. The Linux version is new and has only been through automatic tests.
 
-**Licences:** the app joins GPL-2.0-only and GPL-3.0-or-later code, which needs additional permission from the authors. They [have been asked](https://github.com/BlackBearRevived/ps5-opengl/issues/60) and have not answered yet. If they object, the download will be removed. See [docs/LICENSES.md](docs/LICENSES.md).
+**Licences:** the PS5 app joins GPL-2.0-only and GPL-3.0-or-later code, which needs additional permission from the authors. They [have been asked](https://github.com/BlackBearRevived/ps5-opengl/issues/60) and have not answered yet. If they object, the download will be removed. See [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Getting the game safely
 
@@ -39,6 +39,7 @@ No Windows program has to be run: the port only reads the game's files.
 | `NOTES.md` | What the game is, why the original breaks, and what the port needs |
 | `opengmk/` | The engine with the changes for this port, listed in `PS5-CHANGES.md` |
 | `rust-ps5/` | Building Rust code as a PS5 title |
+| `linux/` | Packaging the Linux version |
 | `dump-tool/` | Lists the scripts, objects and rooms of a GameMaker 8 game |
 
 ## Credits

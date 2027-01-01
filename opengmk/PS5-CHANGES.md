@@ -1,5 +1,6 @@
 Base: https://github.com/Elrn3/OpenGMK (branch iwannaopen, f2233f9e)
 Changes since then, newest first:
+- gm8run plays the game next to it, says what is missing, and leaves full screen to the game on a desktop
 - New Super Mario Forever: holding Escape at the save slots goes back to the title screen
 - New Super Mario Forever: draw the Polish letters
 - New Super Mario Forever: destroy the particle systems of explosions once they're empty

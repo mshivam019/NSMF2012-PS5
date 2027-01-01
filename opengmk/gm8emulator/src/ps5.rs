@@ -1,5 +1,5 @@
-//! The entry point for the PS5, whose title is a C program that links this library. The desktop program `gm8run` calls
-//! it too.
+//! The entry point for the PS5, whose title is a C program that links this library. The desktop program `gm8run` plays
+//! games the same way.
 
 use crate::{launch, storage};
 use std::{
@@ -17,13 +17,16 @@ use std::{
 #[no_mangle]
 pub unsafe extern "C" fn gm8_run(game_path: *const c_char, save_dir: *const c_char) -> c_int {
     let (game_path, save_dir) = (CStr::from_ptr(game_path).to_string_lossy(), CStr::from_ptr(save_dir).to_string_lossy());
-    match run(Path::new(&*game_path), Path::new(&*save_dir)) {
-        Ok(()) => 0,
-        Err(error) => {
-            storage::log(&error);
-            1
-        },
+    play(Path::new(&*game_path), Path::new(&*save_dir)).is_err().into()
+}
+
+/// The same for Rust programs. An error is in the log already.
+pub fn play(game_path: &Path, save_dir: &Path) -> Result<(), String> {
+    let result = run(game_path, save_dir);
+    if let Err(error) = &result {
+        storage::log(error);
     }
+    result
 }
 
 fn run(game_path: &Path, save_dir: &Path) -> Result<(), String> {
