@@ -5,7 +5,7 @@ The app does not include the game. It can download it for you on the PS5: it is 
 ## What you need
 
 - A PS5 that can run homebrew folder apps, with kstuff and ShadowMount running. Tested on firmware 9.00 only.
-- The PS5 connected to the internet, for the first start.
+- The PS5 connected to the internet for the first start. Without internet, [copy the game's files yourself](#another-way-copy-the-games-files-yourself). Once the game is there, it never needs a connection.
 - About 200 MB of free space on the PS5.
 - A way to put the app on the PS5: a store on the PS5, or a computer with an FTP program such as FileZilla.
 
@@ -97,6 +97,7 @@ Boss fights, the ending and three bonus rooms use music in a PlayStation format 
 | "The download did not work" | Check that the PS5 is online and that its date and time are right, then press Cross. If it keeps failing, copy the game's files yourself. An error code on the screen helps if you report it |
 | "The downloaded file is not the right one" | Press Cross to try again. Some networks replace downloads with a page of their own; try another network |
 | "There is not enough free space" | Delete something on the PS5, then press Cross |
+| The app does not open at all | Version 1.1.0 loads the PS5's network parts, also when it does not use them. If that is the cause, [version 1.0.0](https://github.com/mshivam019/NSMF2012-PS5/releases/tag/v1.0.0) works without them, with the game's files copied by yourself. Please report it |
 | The app closes right after it starts | If you copied the files yourself, check that `NSMFSlightlyFixed.exe` and `data` are directly inside `assets`, and that the ZIP had the right checksum |
 | No icon on the home screen | Check that ShadowMount is running and scans the folder you used |
 | Buttons do the wrong thing | The options' control settings are made for a keyboard. Set the keys to: arrows to move, Z to jump, X to fire |

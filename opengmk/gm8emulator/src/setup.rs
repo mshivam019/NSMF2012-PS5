@@ -14,6 +14,9 @@ use std::{
 
 const TITLE: &str = "New Super Mario Forever";
 const MEGABYTE: usize = 1_000_000;
+/// The way that needs no download
+const OFFLINE: [&str; 2] =
+    ["No internet on this PS5? Download the game on a computer instead,", "and copy its files to this app's \"assets\" folder."];
 
 // Everything is placed on a screen of this size
 const WIDTH: f64 = 1920.0;
@@ -94,8 +97,10 @@ pub fn run(folder: &Path, download: Download) -> Result<Option<(Connection, Wind
                 let text = [
                     "The game is not on this PS5 yet.",
                     "This app can download it from GitHub for you. It is a free fan game.",
-                    "",
                     &sizes,
+                    "",
+                    OFFLINE[0],
+                    OFFLINE[1],
                 ];
                 screen.show(&window, &text, None, "Cross: Download and play          Circle: Close");
             },
@@ -128,18 +133,24 @@ pub fn run(folder: &Path, download: Download) -> Result<Option<(Connection, Wind
                             "The download did not work.",
                             "Check the internet connection, and the date and time of the PS5.",
                             &code,
+                            "",
+                            OFFLINE[0],
+                            OFFLINE[1],
                         ]
                     },
                     Error::WrongFile => [
                         "The downloaded file is not the right one.",
                         "It was thrown away, and nothing was installed.",
                         "",
+                        "",
+                        "",
+                        "",
                     ],
                     Error::DiskFull => {
                         code = format!("The game needs {} MB.", install::INSTALLED_SIZE.div_ceil(MEGABYTE));
-                        ["There is not enough free space.", &code, "Delete something you do not need, then try again."]
+                        ["There is not enough free space.", &code, "Delete something you do not need, then try again.", "", "", ""]
                     },
-                    Error::Other(error) => ["The game could not be installed.", "", error],
+                    Error::Other(error) => ["The game could not be installed.", "", error, "", "", ""],
                 };
                 screen.show(&window, &text, None, "Cross: Try again          Circle: Close");
             },
