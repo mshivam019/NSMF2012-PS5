@@ -9,7 +9,10 @@
 #include <unistd.h>
 #include <xmmintrin.h>
 
-int gm8_run(const char *game_path, const char *save_dir);
+typedef int download(const char *url, int (*chunk)(void *user, const void *data, size_t size), void *user);
+
+int gm8_run(const char *game_path, const char *save_dir, download *get);
+download title_download;
 int sceSystemServiceLoadExec(const char *path, const char *const *arguments);
 int sceKernelUsleep(unsigned microseconds);
 
@@ -46,7 +49,7 @@ int main(void) {
     mkdir(SAVE_DIR "/tmp", 0755);
     setenv("TMPDIR", SAVE_DIR "/tmp", 1);
     say("main: gm8_run(\"%s\", \"%s\")", GAME_PATH, SAVE_DIR);
-    int status = gm8_run(GAME_PATH, SAVE_DIR);
+    int status = gm8_run(GAME_PATH, SAVE_DIR, title_download);
     say("main: gm8_run returned %d, random numbers from %s", status, rs_random_source);
     return status;
 }

@@ -264,6 +264,7 @@ fn xmain() -> i32 {
         frame_limit_at,
         capture_recording,
         play_type,
+        None,
     ) {
         Ok(g) => g,
         Err(e) => {

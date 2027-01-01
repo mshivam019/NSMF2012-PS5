@@ -341,7 +341,7 @@ unsafe fn path_argument(value: *const c_char) -> PathBuf {
 /// # Safety
 /// Both arguments must be NUL-terminated strings.
 #[no_mangle]
-pub unsafe extern "C" fn gm8_run(game_path: *const c_char, save_dir: *const c_char) -> c_int {
+pub unsafe extern "C" fn gm8_run(game_path: *const c_char, save_dir: *const c_char, _download: *const ()) -> c_int {
     let (game, save) = (path_argument(game_path), path_argument(save_dir));
     let log_path = CString::new(format!("{}/rust-selftest.log", save.display())).unwrap();
     LOG.store(raw::open(log_path.as_ptr(), raw::CREATE, 0o644 as c_int), SeqCst);

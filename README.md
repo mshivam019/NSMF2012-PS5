@@ -8,13 +8,15 @@ Real widescreen, DualSense controls, and saves that also remember your language,
 
 ## Status
 
-The port works on a PS5 with firmware 9.00: picture, music, controller and saves. Level 1-1, the map and the menus have been played; later levels have not been tested. The Linux version is new and has only been through automatic tests.
+The port works on a PS5 with firmware 9.00: picture, music, controller and saves. Level 1-1, the map and the menus have been played; later levels have not been tested. New in version 1.1.0, and not yet tried on a PS5: the app downloads the game by itself. The Linux version is new and has only been through automatic tests.
 
 **Licences:** the PS5 app joins GPL-2.0-only and GPL-3.0-or-later code, which needs additional permission from the authors. They [have been asked](https://github.com/BlackBearRevived/ps5-opengl/issues/60) and have not answered yet. If they object, the download will be removed. See [docs/LICENSES.md](docs/LICENSES.md).
 
 ## Getting the game safely
 
-No game files are included here. Get the game from **one place only**:
+No game files are included here. **On the PS5, the app downloads the game for you**: start it and press Cross. It uses the source below and checks the file.
+
+To get the game yourself, use **one place only**:
 
 **[Slightly-Fixed Edition v1.1.1 on GitHub](https://github.com/CST1229/NSMF2012SlightlyFixed/releases/tag/v1.1.1)**, file `NSMFSlightlyFixed-v1.1.1.zip`
 

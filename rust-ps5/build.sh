@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 # Makes a PS5 title folder from a Rust staticlib that defines
-#   int gm8_run(const char *game_path, const char *save_dir);
+#   int gm8_run(const char *game_path, const char *save_dir, download *get);   (see title/main.c)
 #
 #   build.sh LIB.a PPSAnnnnn "Title name" ICON.png ASSETS_DIR GAME_FILE [HEAP_MIB]
 #
-# The assets go to /app0/assets; GAME_FILE is a path inside ASSETS_DIR. Saves and logs go to
+# The assets go to /app0/assets; GAME_FILE is a path inside ASSETS_DIR, which can be empty. Saves and logs go to
 # /download0. The folder is build/PPSAnnnnn/dist/PPSAnnnnn.
 set -euo pipefail
 (($# >= 6)) || { sed -n '2,9s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 lib=$(realpath "$1") id=$2 name=$3 icon=$(realpath "$4") assets=$(realpath "$5") game=$6 heap=${7:-1024}
 [[ $id =~ ^PPSA[0-9]{5}$ ]] || { echo "bad title id: $id" >&2; exit 2; }
-[[ -f $assets/$game ]] || { echo "no $game in $assets" >&2; exit 2; }
 . ~/ps5sdk-ports/env.sh
 gl=$PS5SDK_ROOT/gl-2160p120/sdk
 sdl=$PS5_OPENGL_ROOT/build/soh-sdl-2160p120/sdk
@@ -50,7 +49,7 @@ def replace(path, *pairs):
     (out / path).write_text(text)
 
 param = json.loads(pathlib.Path(gl, "native-app/param.json").read_text())
-param.update(titleId=title, conceptId=title[4:], downloadDataSize=1024,
+param.update(titleId=title, conceptId=title[4:], downloadDataSize=1024, contentVersion="01.001.000",
              contentId=f"UP9000-{title}_00-{title}NATIVE1")
 param["localizedParameters"][param["localizedParameters"]["defaultLanguage"]]["titleName"] = name
 (out / "sce_sys/param.json").write_text(json.dumps(param, indent=2) + "\n")
@@ -83,7 +82,7 @@ PY
     echo "EXTERN(ps5_agc_gate2_run)"
     echo "GROUP ("
     printf '"%s"\n' "$out/vendor/libgame.a" "$sdl/lib/libSDL2.a" "$gl/lib/libPS5OpenGLCore33.a" \
-        "$sdk"/target/lib/libSce{Pad,UserService,SystemService,AudioOut,VideoOut}.so \
+        "$sdk"/target/lib/libSce{Pad,UserService,SystemService,AudioOut,VideoOut,Net,Ssl,Http}.so \
         "$sdk"/target/lib/{libunwind,libc++abi,libc++}.a "$PS5_COMPILER_RT"
     echo ")"
 } > "$out/vendor/libtitle.a"

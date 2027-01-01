@@ -30,7 +30,7 @@ for stub in (out / ".deps/native/ps5-payload-sdk/target/lib").glob("*.so"):
     if soname and soname[1] in modules:
         exports[soname[1]] = set(names(stub, "--defined-only"))
 missing = sorted(s for s in imports if not any(s in e for e in exports.values()))
-allowed = r"libkernel|libSce(LibcInternal|Pad|UserService|SystemService|AudioOut|VideoOut|Agc|AgcDriver)"
+allowed = r"libkernel|libSce(LibcInternal|Pad|UserService|SystemService|AudioOut|VideoOut|Agc|AgcDriver|Net|Ssl|Http)"
 unloaded = [m for m in modules if not re.fullmatch(rf"({allowed})\.(so|prx|sprx)", m)]
 print(f"imports: {len(imports)} from {', '.join(modules)}")
 print("not used by an earlier title:", " ".join(sorted(set(imports) - known)) or "none")

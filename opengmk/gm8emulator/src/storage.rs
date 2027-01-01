@@ -10,9 +10,11 @@
 //! Names are not case-sensitive and can't lead out of these folders.
 //!
 //! The PS5 doesn't let a title list the folder it saves in, and `std::fs::copy` doesn't work there. So neither is used,
-//! except to give the names in a folder to a game that asks for them.
+//! except to give the names in a folder to a game that asks for them. A game that was installed there (see `install.rs`)
+//! has a list of its files, `INDEX`, which is used instead.
 
 use std::{
+    cmp::Reverse,
     collections::{HashMap, HashSet},
     ffi::OsString,
     fs::{self, File},
@@ -21,6 +23,11 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, OnceLock, Weak},
     time::{Duration, Instant},
 };
+
+/// Where in the save folder `install.rs` puts the game
+pub const INSTALLED: &str = ".game";
+/// The list of all files in the game's folder, one in each line
+pub const INDEX: &str = ".files";
 
 const TEMP_DIR: &str = ".temp";
 const TEMP_NAME: &str = "gm_ttt_10000";
@@ -121,7 +128,33 @@ pub enum Open {
 pub struct Storage {
     game_dir: PathBuf,
     save_dir: PathBuf,
+    index: Option<Index>,
     state: Mutex<State>,
+}
+
+/// The files and folders of the game by their `key`: their real names, and whether they are folders.
+#[derive(Debug)]
+struct Index(HashMap<String, (String, bool)>);
+
+impl Index {
+    fn new(list: &str) -> Self {
+        let mut names = HashMap::from([(String::new(), (String::new(), true))]);
+        for file in list.lines() {
+            for (end, _) in file.match_indices('/') {
+                names.insert(file[..end].to_lowercase(), (file[..end].into(), true));
+            }
+            names.insert(file.to_lowercase(), (file.into(), false));
+        }
+        Self(names)
+    }
+
+    /// The names in a folder, and whether they are folders themselves
+    fn list(&self, folder: &[&str]) -> Vec<(String, bool)> {
+        let folder = key(folder);
+        let split = |name: &str| name.rsplit_once('/').map_or((0, 0), |(parent, _)| (parent.len(), parent.len() + 1));
+        let inside = self.0.iter().filter(|(key, _)| !key.is_empty() && key[..split(key).0] == folder);
+        inside.map(|(_, (name, is_dir))| (name[split(name).1..].into(), *is_dir)).collect()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -199,6 +232,12 @@ fn locate(root: &Path, name: &[&str]) -> Option<PathBuf> {
     name.iter().try_fold(root.to_path_buf(), |folder, part| entry(&folder, part))
 }
 
+/// The names in a folder on the disk, and whether they are folders themselves
+fn read_folder(path: &Path) -> Vec<(String, bool)> {
+    let entries = fs::read_dir(path).into_iter().flatten().flatten();
+    entries.filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path().is_dir()))).collect()
+}
+
 fn sync_folder_of(path: &Path) {
     // Not every file system can do this, and those which can't don't need it
     if let Some(folder) = path.parent() {
@@ -207,7 +246,7 @@ fn sync_folder_of(path: &Path) {
 }
 
 /// Replaces a file such that there is a complete one at any time, even if the program is killed.
-fn write_safely(target: &Path, data: &[u8], backup: bool) -> io::Result<()> {
+pub fn write_safely(target: &Path, data: &[u8], backup: bool) -> io::Result<()> {
     if let Some(folder) = target.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -248,7 +287,8 @@ impl Storage {
         fs::create_dir_all(save_dir.join(TEMP_DIR).join(TEMP_NAME))?;
         let _ = fs::rename(save_dir.join(LOG_FILE), save_dir.join(OLD_LOG_FILE));
 
-        let storage = Self { game_dir, save_dir, state: Default::default() };
+        let index = fs::read_to_string(game_dir.join(INDEX)).ok().map(|list| Index::new(&list));
+        let storage = Self { game_dir, save_dir, index, state: Default::default() };
         if let Some(list) = storage.saved(&[DELETED_LIST]).and_then(|path| fs::read_to_string(path).ok()) {
             lock(&storage.state).deleted = list.lines().map(String::from).collect();
         }
@@ -303,8 +343,10 @@ impl Storage {
         let split = |c| c == '/' || c == '\\';
         let mut rest: Vec<&str> = name.split(split).filter(|part| !part.is_empty() && *part != ".").collect();
         if name.starts_with(split) {
-            // The game knows its own folder from `working_directory` and the like. The deepest folder has to be first.
-            let inside = [&self.save_dir, &self.game_dir].into_iter().find_map(|root| {
+            // The game knows its own folder from `working_directory` and the like. One of the folders can be in the other.
+            let mut roots = [&self.save_dir, &self.game_dir];
+            roots.sort_by_key(|root| Reverse(root.components().count()));
+            let inside = roots.into_iter().find_map(|root| {
                 let root: Vec<&str> = root.to_str()?.split('/').filter(|part| !part.is_empty()).collect();
                 let fits = rest.len() >= root.len() && root.iter().zip(&rest).all(|(a, b)| same_name(a, b));
                 fits.then(|| root.len())
@@ -359,13 +401,27 @@ impl Storage {
         }
     }
 
+    /// Whether a file on the disk is a saved one. The game's folder can be in the save folder.
+    fn is_saved(&self, path: &Path) -> bool {
+        let in_game = self.game_dir.starts_with(&self.save_dir) && path.starts_with(&self.game_dir);
+        path.starts_with(&self.save_dir) && !in_game
+    }
+
+    /// Finds a file or folder in the game's folder.
+    fn locate_in_game(&self, name: &[&str]) -> Option<PathBuf> {
+        match &self.index {
+            Some(Index(names)) => names.get(&key(name)).map(|(name, _)| self.game_dir.join(name)),
+            None => locate(&self.game_dir, name),
+        }
+    }
+
     fn in_game_dir(&self, name: &[&str]) -> Option<PathBuf> {
         let key = key(name);
         let hidden = {
             let state = lock(&self.state);
             state.deleted.contains(&key) || state.renamed_from.contains(&key)
         };
-        if hidden { None } else { locate(&self.game_dir, name) }
+        if hidden { None } else { self.locate_in_game(name) }
     }
 
     /// Finds a file or folder on the disk.
@@ -390,7 +446,7 @@ impl Storage {
     pub fn is_dir(&self, name: &str) -> bool {
         self.parts(name).map_or(false, |name| {
             // A folder can be in more than one layer, so `find` is not enough if a file has its name in one of them
-            [self.locate_saved(&name), locate(&self.game_dir, &name)].into_iter().flatten().any(|path| path.is_dir())
+            [self.locate_saved(&name), self.locate_in_game(&name)].into_iter().flatten().any(|path| path.is_dir())
         })
     }
 
@@ -415,7 +471,7 @@ impl Storage {
     /// What's in a file on the disk
     fn contents(&self, name: &[&str], mode: Open) -> io::Result<Arc<Mutex<Contents>>> {
         let source = self.find_parts(name);
-        let target = source.clone().filter(|path| path.starts_with(&self.save_dir)).unwrap_or_else(|| self.place(name));
+        let target = source.clone().filter(|path| self.is_saved(path)).unwrap_or_else(|| self.place(name));
         if let Some(contents) = lock(&self.state).open.get(&target).and_then(Weak::upgrade) {
             return Ok(contents)
         }
@@ -476,7 +532,7 @@ impl Storage {
     }
 
     fn hide_forever(&self, name: &[&str]) -> io::Result<()> {
-        if locate(&self.game_dir, name).is_none() {
+        if self.locate_in_game(name).is_none() {
             return Ok(())
         }
         let mut list: Vec<String> = {
@@ -521,7 +577,7 @@ impl Storage {
         self.close(&path);
         // First, so that the game's version doesn't show up again if this is interrupted
         self.hide_forever(&name)?;
-        if path.starts_with(&self.save_dir) {
+        if self.is_saved(&path) {
             self.remove_saved(&path)?;
         }
         Ok(())
@@ -540,7 +596,7 @@ impl Storage {
             return Ok(())
         }
         let path = self.find_parts(&from).ok_or(io::ErrorKind::NotFound)?;
-        if path.starts_with(&self.save_dir) {
+        if self.is_saved(&path) {
             self.close(&path);
             let target = self.place(&to);
             target.parent().map_or(Ok(()), fs::create_dir_all)?;
@@ -584,23 +640,22 @@ impl Storage {
                 names.push((name.to_string(), false));
             }
         }
-        for (root, path) in [
-            (&self.save_dir, self.locate_saved(&folder)),
-            (&self.game_dir, locate(&self.game_dir, &folder)),
-        ] {
-            let Some(entries) = path.and_then(|path| fs::read_dir(path).ok()) else { continue };
-            for entry in entries.flatten() {
-                let Ok(name) = entry.file_name().into_string() else { continue };
-                let own = root != &self.game_dir
+        let saved = self.locate_saved(&folder).map_or(Vec::new(), |path| read_folder(&path));
+        let in_game = match &self.index {
+            Some(index) => index.list(&folder),
+            None => self.locate_in_game(&folder).map_or(Vec::new(), |path| read_folder(&path)),
+        };
+        for (from_game, entries) in [(false, saved), (true, in_game)] {
+            for (name, is_dir) in entries {
+                let own = !from_game
                     && (name.ends_with(TMP_SUFFIX)
                         || name.ends_with(BACKUP_SUFFIX)
                         || folder.is_empty()
-                            && [TEMP_DIR, DELETED_LIST, LOG_FILE, OLD_LOG_FILE].contains(&name.as_str()));
+                            && [INSTALLED, TEMP_DIR, DELETED_LIST, LOG_FILE, OLD_LOG_FILE].contains(&name.as_str()));
                 let mut parts = folder.clone();
                 parts.push(&name);
-                let hidden = own || root == &self.game_dir && self.in_game_dir(&parts).is_none();
+                let hidden = own || from_game && self.in_game_dir(&parts).is_none();
                 if !hidden && seen.insert(name.to_lowercase()) {
-                    let is_dir = entry.path().is_dir();
                     names.push((name, is_dir));
                 }
             }
@@ -905,6 +960,43 @@ mod tests {
         set_mode(0o755);
         assert_eq!(results.map(Result::unwrap), [b"1", b"2"]);
         assert!(deleted);
+    }
+
+    /// That's how `install.rs` leaves a game on the PS5
+    #[cfg(unix)]
+    #[test]
+    fn game_in_a_save_folder_that_cannot_be_listed() {
+        use std::os::unix::fs::PermissionsExt;
+        let folders = Folders::new("installed");
+        let game = folders.saved(INSTALLED);
+        fs::create_dir_all(folders.saved("")).unwrap();
+        fs::rename(folders.0.join("game"), &game).unwrap();
+        fs::write(game.join("Game.exe"), b"exe").unwrap();
+        fs::write(game.join(INDEX), format!("Game.exe\n{}\ndata/gfx/Picture", SAVE)).unwrap();
+        let dirs = [folders.saved(""), game.clone(), game.join("data"), game.join("data/gfx")];
+        let set_mode = |mode| dirs.iter().for_each(|dir| fs::set_permissions(dir, fs::Permissions::from_mode(mode)).unwrap());
+        set_mode(0o311);
+        let start = || Storage::new(&game, &folders.saved("")).unwrap();
+        let storage = start();
+        let absolute = format!("{}/DATA/gfx/picture", game.display());
+        let read = ["data\\GFX\\PICTURE", &absolute].map(|name| contents(&storage, name));
+        let lists = ["", "Data/gfx"].map(|folder| storage.list(folder));
+        let is_dir = ["data", "DATA/GFX", "game.exe", "none"].map(|name| storage.is_dir(name));
+        replace(&storage, SAVE, b"saved");
+        storage.delete("data/gfx/picture").unwrap();
+        let storage = start();
+        let after = (contents(&storage, SAVE), storage.is_file("data/gfx/picture"));
+        set_mode(0o755);
+        assert_eq!(read.map(Result::unwrap), [b"picture", b"picture"]);
+        let list = |names: &[(&str, bool)]| names.iter().map(|&(name, dir)| (name.into(), dir)).collect::<Vec<_>>();
+        assert_eq!(lists, [list(&[("Game.exe", false), ("data", true)]), list(&[("Picture", false), ("beetlee.jpg", false)])]);
+        assert_eq!(is_dir, [true, true, false, false]);
+        assert_eq!(after.0.unwrap(), b"saved");
+        assert!(!after.1);
+        assert_eq!(fs::read(folders.saved(SAVE)).unwrap(), b"saved");
+        // The installed files never change
+        assert_eq!(fs::read(game.join(SAVE)).unwrap(), b"original");
+        assert_eq!(fs::read(game.join("data/gfx/Picture")).unwrap(), b"picture");
     }
 
     #[test]

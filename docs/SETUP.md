@@ -1,15 +1,35 @@
 # Setup guide
 
-The app does not include the game. You add its files yourself, from the safe source below.
+The app does not include the game. It can download it for you on the PS5: it is a free fan game.
 
 ## What you need
 
 - A PS5 that can run homebrew folder apps, with kstuff and ShadowMount running. Tested on firmware 9.00 only.
-- A computer, and an FTP program such as FileZilla or a USB drive.
-- About 150 MB on the PS5.
-- The game's files. They are not included, see step 1.
+- The PS5 connected to the internet, for the first start.
+- About 200 MB of free space on the PS5.
+- A way to put the app on the PS5: a store on the PS5, or a computer with an FTP program such as FileZilla.
 
-## 1. Get the game's files
+## 1. Install the app
+
+From a store on the PS5, install **New Super Mario Forever 2012**, and go on with step 2.
+
+With a computer:
+
+1. Download `PPSA99650.zip` from the [latest release](https://github.com/mshivam019/NSMF2012-PS5/releases/latest) and unzip it.
+2. Copy the whole `PPSA99650` folder to a folder that ShadowMount scans, for example `/data/homebrew/`. Give it another name while it is copied, such as `copying`, and rename it to `PPSA99650` at the end. ShadowMount can otherwise pick it up half finished.
+3. Wait until **New Super Mario Forever** appears on the home screen.
+
+## 2. Start it and press Cross
+
+The app says that the game is missing and asks whether to download it (101 MB). Press **Cross**, and keep the app open until it is done. The game then starts by itself. Circle closes the app without downloading anything.
+
+The first start loads about 380 pictures. Then choose your language with left and right and confirm with Cross.
+
+The game comes from [the Slightly-Fixed Edition's release page](https://github.com/CST1229/NSMF2012SlightlyFixed/releases/tag/v1.1.1) and from nowhere else. The app checks the file before it uses it. If the download stops halfway, nothing is installed, and the app asks again.
+
+## Another way: copy the game's files yourself
+
+For a PS5 without internet, or to [add the missing music](#optional-music-in-five-places).
 
 1. Download `NSMFSlightlyFixed-v1.1.1.zip` from **[the Slightly-Fixed Edition's release page](https://github.com/CST1229/NSMF2012SlightlyFixed/releases/tag/v1.1.1)**. Use no other source: fake versions of this game contain malware.
 2. Check the file.
@@ -19,10 +39,7 @@ The app does not include the game. You add its files yourself, from the safe sou
 
    The result must be `27205401a6d5bdaf17ecde2c9fc75486da237d7e20474caac907fca553d8bb81`. If it differs, delete the file.
 3. Unzip it. **Do not start the program in it**; the PS5 only reads its files.
-
-## 2. Put the folder together
-
-Download `PPSA99650.zip` from the [latest release](https://github.com/mshivam019/NSMF2012-PS5/releases/latest) and unzip it. Copy the game's files into its `assets` folder, so that it looks like this:
+4. Copy the files into the `assets` folder of the app, before you copy the app to the PS5 or over FTP afterwards:
 
 ```
 PPSA99650/
@@ -35,17 +52,7 @@ PPSA99650/
     └── data/
 ```
 
-`NSMFSlightlyFixed.exe` has to be directly inside `assets`, not in another folder.
-
-## 3. Copy it to the PS5
-
-1. Copy the whole `PPSA99650` folder to a folder that ShadowMount scans, for example `/data/homebrew/`.
-2. Over FTP, give the folder another name while it is copied, such as `copying`, and rename it to `PPSA99650` at the end. ShadowMount can otherwise pick it up half finished.
-3. Wait until **New Super Mario Forever** appears on the home screen, then start it.
-
-**Installed from a store on the PS5?** Copy `NSMFSlightlyFixed.exe`, `custom_levels` and `data` over FTP into the `assets` folder of the installed `PPSA99650` folder.
-
-The first start loads about 380 pictures. Then choose your language with left and right and confirm with Cross.
+`NSMFSlightlyFixed.exe` has to be directly inside `assets`, not in another folder. If it is there, the app uses these files and does not offer the download. Your saves are the same either way.
 
 ## Controls
 
@@ -67,15 +74,17 @@ To change the language later, hold Triangle while the game starts. The options a
 
 The game saves by itself on the map. This port also remembers the language, the last checkpoint and the power-up that Mario wears; the Windows version forgets them.
 
-Deleting the app from the home screen deletes the saves too.
+Deleting the app from the home screen deletes the saves too, and the downloaded game.
 
 ## Updating
 
-Close the game, then replace the app's files. Keep your game files in `assets`; if an update removed them, copy them there again. Saves are stored elsewhere on the PS5 and stay.
+Close the game, then replace the app's files. Saves and the downloaded game are stored elsewhere on the PS5 and stay.
+
+If you copied the game's files into `assets` yourself, keep them there. If an update removed them, the app offers the download.
 
 ## Optional: music in five places
 
-Boss fights, the ending and three bonus rooms use music in a PlayStation format that the engine can't play, so they are silent. To hear it, convert the files in `assets/data/m/` to OGG Vorbis and put the result next to them. The new name is the old one plus `.ogg`:
+Boss fights, the ending and three bonus rooms use music in a PlayStation format that the engine can't play, so they are silent. To hear it, copy the game's files yourself as described above, convert the files in `assets/data/m/` to OGG Vorbis and put the result next to them. The new name is the old one plus `.ogg`:
 
 `boss.psf.ogg`, `theeng.psf.ogg`, `bonus_toad_house_1.PSF.ogg`, `bonus_toad_house_2.psf.ogg`, `bonus_armaten_shooten.psf2.ogg`
 
@@ -85,7 +94,10 @@ Boss fights, the ending and three bonus rooms use music in a PlayStation format 
 
 | Problem | What to do |
 | --- | --- |
-| The app closes right after it starts | Check that `NSMFSlightlyFixed.exe` and `data` are directly inside `assets`, and that the ZIP had the right checksum |
+| "The download did not work" | Check that the PS5 is online and that its date and time are right, then press Cross. If it keeps failing, copy the game's files yourself. An error code on the screen helps if you report it |
+| "The downloaded file is not the right one" | Press Cross to try again. Some networks replace downloads with a page of their own; try another network |
+| "There is not enough free space" | Delete something on the PS5, then press Cross |
+| The app closes right after it starts | If you copied the files yourself, check that `NSMFSlightlyFixed.exe` and `data` are directly inside `assets`, and that the ZIP had the right checksum |
 | No icon on the home screen | Check that ShadowMount is running and scans the folder you used |
 | Buttons do the wrong thing | The options' control settings are made for a keyboard. Set the keys to: arrows to move, Z to jump, X to fire |
 
@@ -93,4 +105,6 @@ For anything else, [open an issue](https://github.com/mshivam019/NSMF2012-PS5/is
 
 ## What has been tested
 
-Level 1-1, the first rooms, the map, saving and the menus. Later levels, bosses and the ending have not been played through. **EDIT LEVELS** and **WEBSITE** on the title screen are made for a PC and are untested.
+On a PS5: level 1-1, the first rooms, the map, saving and the menus. Later levels, bosses and the ending have not been played through. **EDIT LEVELS** and **WEBSITE** on the title screen are made for a PC and are untested.
+
+The download inside the app is new in version 1.1.0. It was tested on a PC with the same code, except for the part that connects to the internet, which only exists on the PS5. **It has not been tried on a PS5 yet.**

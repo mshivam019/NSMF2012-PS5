@@ -65,6 +65,7 @@ use gm8exe::asset::{
 use includedfile::IncludedFile;
 use indexmap::IndexMap;
 use ramen::{
+    connection::Connection,
     event::Event,
     window::{Controls, Window},
 };
@@ -392,6 +393,7 @@ impl Game {
         frame_limit_at: usize,
         #[cfg_attr(not(feature = "tas"), allow(unused_variables))] capture_recording: bool,
         play_type: PlayType,
+        window: Option<(Connection, Window)>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         crate::devtest::init_trace();
         // IWannaOpen: GM8 keeps instance values as they are (see instance.rs), until a GameMaker: Studio game says
@@ -665,29 +667,39 @@ impl Game {
         let window_border = !settings.dont_draw_border;
         let window_icons = !settings.dont_show_buttons;
 
-        let connection = ramen::connection::Connection::new()?;
+        let (connection, window) = match window {
+            Some((connection, window)) => {
+                window.set_title(&room1_caption);
+                window.set_size((width as _, height as _));
+                (connection, window)
+            },
+            None => {
+                let connection = Connection::new()?;
 
-        let builder = connection
-            .builder()
-            .class_name("OpenGMK")
-            .visible(false)
-            .size((width as _, height as _))
-            .borderless(!window_border && play_type != PlayType::Record)
-            .title(room1_caption.to_owned())
-            .resizable(match play_type {
-                PlayType::Normal => settings.allow_resize,
-                PlayType::Record => true,
-                PlayType::Replay => false,
-            })
-            .controls(if play_type == PlayType::Record {
-                Some(Controls::new())
-            } else if window_icons {
-                Some(Controls::new().minimise(settings.allow_resize).maximise(settings.allow_resize))
-            } else {
-                None
-            });
+                let builder = connection
+                    .builder()
+                    .class_name("OpenGMK")
+                    .visible(false)
+                    .size((width as _, height as _))
+                    .borderless(!window_border && play_type != PlayType::Record)
+                    .title(room1_caption.to_owned())
+                    .resizable(match play_type {
+                        PlayType::Normal => settings.allow_resize,
+                        PlayType::Record => true,
+                        PlayType::Replay => false,
+                    })
+                    .controls(if play_type == PlayType::Record {
+                        Some(Controls::new())
+                    } else if window_icons {
+                        Some(Controls::new().minimise(settings.allow_resize).maximise(settings.allow_resize))
+                    } else {
+                        None
+                    });
 
-        let window = builder.build()?;
+                let window = builder.build()?;
+                (connection, window)
+            },
+        };
         // The PS5 has nothing else. On a desktop it's up to the game.
         #[cfg(target_os = "freebsd")]
         window.set_fullscreen(true);

@@ -30,8 +30,19 @@ cd opengmk
 ../rust-ps5/build.sh target/x86_64-ps5-freebsd/release/libgm8emulator.a PPSA99650 "New Super Mario Forever" ICON.png GAME_FOLDER NSMFSlightlyFixed.exe
 ```
 
+`GAME_FOLDER` becomes the app's `assets` folder. It can be empty: the app then downloads the game.
+
 The title is in `rust-ps5/build/PPSA99650/dist/PPSA99650`. `rust-ps5/make-art.py` converts a picture to the background's format.
 
 `package.sh OUT_DIR` makes the release ZIP from it, without game files.
+
+To try the setup screen on a PC:
+
+```
+cd opengmk
+cargo run --release -p gm8emulator --no-default-features --example ps5_start -- NO_GAME_HERE/NSMFSlightlyFixed.exe SAVE_FOLDER
+```
+
+Z stands for Cross and X for Circle. This needs `curl`.
 
 A build links GPL-2.0-only with GPL-3.0-or-later code. Read [LICENSES.md](LICENSES.md) before you pass one on.

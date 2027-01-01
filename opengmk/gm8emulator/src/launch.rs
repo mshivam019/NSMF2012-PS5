@@ -5,6 +5,7 @@ use crate::{
     game::{Game, GameClock, PlayType},
     gml, report,
 };
+use ramen::{connection::Connection, window::Window};
 use std::path::{Path, PathBuf};
 
 pub use crate::game::programs::{take_next_game, NextGame};
@@ -13,8 +14,14 @@ pub use crate::game::programs::{take_next_game, NextGame};
 /// The game's folder becomes the working directory, so saves are written next to the game, as on Windows.
 /// `registry` is the file that keeps what games write to the registry (see game/registry.rs); without one, it only
 /// lasts until the game ends. With `report`, what happens is recorded so that bug reports can be saved (see report.rs).
+/// The game opens a window unless there is one for it already.
 /// Afterwards, `take_next_game` tells whether the game started another game to take over.
-pub fn play(path: &Path, registry: Option<PathBuf>, report: Option<report::Settings>) -> Result<(), String> {
+pub fn play(
+    path: &Path,
+    registry: Option<PathBuf>,
+    report: Option<report::Settings>,
+    window: Option<(Connection, Window)>,
+) -> Result<(), String> {
     if let Some(registry) = registry {
         crate::game::registry::set_file(registry);
     }
@@ -63,6 +70,7 @@ pub fn play(path: &Path, registry: Option<PathBuf>, report: Option<report::Setti
         0,
         false,
         PlayType::Normal,
+        window,
     )
     .map_err(|e| format!("failed to launch game: {}", e))?;
     if let Some((data, shapes)) = gms_data {

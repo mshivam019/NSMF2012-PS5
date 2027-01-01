@@ -61,6 +61,8 @@ rmp3 = { version = "0.3", features = ["float"] }
 rust-ini = "0.21"
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_with = { version = "3.16.1", features = ["alloc", "macros"], default-features = false }
+# Checks the game that the PS5 title downloads
+sha2 = "0.10"
 time = { version = "0.3.41", features = ["local-offset", "macros"] }
 udon = { git = "https://github.com/Adamcake/udon", features = ["serde-derives", "wav"] }
 
